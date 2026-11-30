@@ -311,8 +311,8 @@ function renderSeguimiento(){
     }
     // Sin botón PDF en seguimiento — el PDF está disponible en Historial de envíos
     const fechas = [
-      s.fecha_aprobado ? '✓ Aprobado: '+fmtDate(s.fecha_aprobado) : '',
-      s.fecha_envio    ? '🚚 Enviado: '+fmtDate(s.fecha_envio) : '',
+      s.fecha_aprobado ? '✓ Aprobado: '+fmtDate(s.fecha_aprobado)+((s.aprobado_por||s._items?.[0]?.aprobado_por)?' · por '+escU(s.aprobado_por||s._items[0].aprobado_por):'') : '',
+      s.fecha_envio    ? '🚚 Enviado: '+fmtDate(s.fecha_envio)+((s.enviado_por||s._items?.[0]?.enviado_por)?' · por '+escU(s.enviado_por||s._items[0].enviado_por):'') : '',
       s.fecha_entrega  ? '📦 Entregado: '+fmtDate(s.fecha_entrega)+(s.entregadoA?' a '+escU(s.entregadoA):'') : '',
       s.fecha_recibido ? '✅ Recibido: '+fmtDate(s.fecha_recibido) : '',
     ].filter(Boolean).join('<br>');
