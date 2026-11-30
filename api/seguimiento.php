@@ -49,6 +49,7 @@ if ($method === 'GET' && $action === 'listar') {
     if ($veTodo) {
         $stmt = $pdo->query("SELECT es.*,
             sol.pedido_agrupado_id AS pedido_agrupado_id,
+            sol.aprobado_por AS aprobado_por,
             COALESCE(sol.solicitado_por, pm.solicitado_por) AS solicitado_por,
             COALESCE(usol.rol, upm.rol) AS solicitante_rol$colCatFibraL
             FROM envios_seguimiento es
@@ -69,6 +70,7 @@ if ($method === 'GET' && $action === 'listar') {
         $usuarioL = $_SESSION['usuario'] ?? '';
         $stmt = $pdo->prepare("SELECT es.*,
             sol.pedido_agrupado_id AS pedido_agrupado_id,
+            sol.aprobado_por AS aprobado_por,
             COALESCE(sol.solicitado_por, pm.solicitado_por) AS solicitado_por,
             COALESCE(usol.rol, upm.rol) AS solicitante_rol$colCatFibraL
             FROM envios_seguimiento es
@@ -123,6 +125,7 @@ if ($method === 'GET' && $action === 'listar') {
             'transportador'  => $s['transportador'] ?? '',
             'enviado_por'    => $s['enviado_por'] ?? '',
             'solicitado_por' => $s['solicitado_por'] ?? '',
+            'aprobado_por'   => $s['aprobado_por'] ?? '',
             'solicitanteRol' => $s['solicitante_rol'] ?? '',
             'entregadoA'     => $s['entregado_a'] ?? '',
             'recibido_por'   => $s['recibido_por'] ?? '',
