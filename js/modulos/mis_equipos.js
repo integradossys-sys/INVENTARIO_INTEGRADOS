@@ -1541,6 +1541,7 @@ async function editarOntMunicipio(id){
   cargarSedesEnModal(o.sede_actual||'');
   document.getElementById('editOntEstado').value     = o.estado||'disponible';
   document.getElementById('editOntMotivoDano').value = o.motivo_dano||'';
+  _editOntMostrarObs(o);
   document.getElementById('editOntAlerta').className = 'alerta';
   editOntEstadoCambio();
   window._editOntCallback = () => { cargarMisOnt(); };
