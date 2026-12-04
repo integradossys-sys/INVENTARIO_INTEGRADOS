@@ -2195,7 +2195,9 @@ if ($method === 'GET' && $action === 'listar_onts_todas') {
     }
     $sqlWhere = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
-    $stmt = $pdo->prepare("SELECT * FROM ont_seriales $sqlWhere ORDER BY id ASC LIMIT 500");
+    // Las más nuevas primero y un tope mayor: antes eran las 500 MÁS VIEJAS, así que
+    // las ONT recién registradas (ej. las recogidas) no salían sin buscarlas.
+    $stmt = $pdo->prepare("SELECT * FROM ont_seriales $sqlWhere ORDER BY id DESC LIMIT 3000");
     $stmt->execute($params);
     responder($stmt->fetchAll());
 }
