@@ -440,7 +440,7 @@ async function buscarTrazabilidadOnt(serial){
     const d = await res.json();
     if(!res.ok||d.error){ box.innerHTML = `<div class="!text-[#E24B4A] !text-[13px] !p-[16px]">${esc(d.error||'No encontrada')}</div>`; return; }
     const o = d.ont;
-    const iconos = {enviada:'🚚',asignada:'🎯',instalada:'🏠',recibida:'📥',importada:'📂',editado:'✏️',reasignada:'➤'};
+    const iconos = {enviada:'🚚',asignada:'🎯',instalada:'🏠',recibida:'📥',importada:'📂',editado:'✏️',reasignada:'➤',recogida:'♻️'};
     const pasos = d.historial.map(h=>`
       <div class="!flex !gap-[12px] !p-[10px_0] ![border-bottom:1px_solid_#F1F5F9]">
         <div class="!text-[18px]">${iconos[h.evento]||'•'}</div>
@@ -460,6 +460,7 @@ async function buscarTrazabilidadOnt(serial){
           Sede actual: <b>${esc(o.sede_actual||'—')}</b>
           ${o.tecnico_asignado?` · Asignada a: <b>${esc(o.tecnico_asignado)}</b>`:''}
           ${o.cliente_nombre?` · Cliente: <b>${esc(o.cliente_nombre)}</b>`:''}
+          ${_obsOnt(o)?`<div class="!mt-[6px] !text-[#334155]">📝 <b>Observación:</b> ${esc(_obsOnt(o))}</div>`:''}
         </div>
       </div>
       <div class="pcard"><div class="pcard-header"><span class="!font-bold !text-[14px]">🕓 Línea de tiempo</span></div>
@@ -1277,6 +1278,7 @@ function editarOntEnUso(id){
   cargarSedesEnModal(o.sede_actual||'');
   document.getElementById('editOntEstado').value = o.estado||'disponible';
   document.getElementById('editOntMotivoDano').value = o.motivo_dano||'';
+  _editOntMostrarObs(o);
   document.getElementById('editOntAlerta').className = 'alerta';
   editOntEstadoCambio();
   window._editOntCallback = () => { cargarTablaOntEnUso(); };
@@ -1675,6 +1677,13 @@ async function cargarInventarioOnt(){
 
 let _ontInvDebounce = null;
 
+// Muestra (solo lectura) la observación del equipo dentro de la ventana de editar
+function _editOntMostrarObs(o){
+  const box=document.getElementById('editOntObservacion'); if(!box) return;
+  const t=_obsOnt(o||{});
+  if(t){ box.style.display='block'; box.innerHTML='📝 <b>Observación:</b> '+esc(t); }
+  else { box.style.display='none'; box.innerHTML=''; }
+}
 // Observación escrita al recoger/marcar un equipo (motivo del daño o nota del registro)
 function _obsOnt(o){
   let t = (o.motivo_dano||'').trim();
@@ -1948,6 +1957,7 @@ async function editarOntInventario(id){
   cargarSedesEnModal(o.sede_actual||'');
   document.getElementById('editOntEstado').value     = o.estado||'disponible';
   document.getElementById('editOntMotivoDano').value = o.motivo_dano||'';
+  _editOntMostrarObs(o);
   document.getElementById('editOntAlerta').className = 'alerta';
   editOntEstadoCambio();
   window._editOntCallback = () => { renderInventarioOnt(); };
