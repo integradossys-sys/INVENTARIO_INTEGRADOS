@@ -1608,7 +1608,7 @@ async function _ejecutarAsignarOntTecnico(){
     cerrarModal('modalAsignarOntTecnico');
     toast('ONT asignada correctamente ✓','success');
     cargarMisOnt();
-  }catch(e){ alerta.textContent='Error al asignar.'; alerta.className='alerta error'; alerta.style.display='block'; }
+  }catch(e){ alerta.textContent=(e&&e.message)||'Error al asignar.'; alerta.className='alerta error'; alerta.style.display='block'; }
 }
 
 let _devolverOntIdActual = null;
@@ -1642,7 +1642,7 @@ async function _confirmarRegistrarOntRecogida(){
     toast('ONT registrada ✓ — ya aparece en Mis equipos para devolverla.','success');
     cerrarModal('modalRegistrarOntRecogida');
     cargarMisOnt();
-  }catch(e){ alerta.textContent='Error al registrar.'; alerta.className='alerta error'; }
+  }catch(e){ alerta.textContent=(e&&e.message)||'Error al registrar.'; alerta.className='alerta error'; }
 }
 function _devolverOntAlmacen(id, etiqueta){
   document.getElementById('tdDevTipo').value = 'ont';
@@ -1695,7 +1695,7 @@ async function _ejecutarDevolverOnt(){
     cerrarModal('modalDevolverOnt');
     toast('✓ Registrado — sigue en tu oficina','success');
     cargarMisOnt();
-  }catch(e){ alerta.textContent='Error al devolver.'; alerta.className='alerta error'; alerta.style.display='block'; }
+  }catch(e){ alerta.textContent=(e&&e.message)||'Error al devolver.'; alerta.className='alerta error'; alerta.style.display='block'; }
 }
 
 async function cargarMisAsignacionesPendientes(){
@@ -1986,7 +1986,7 @@ async function cargarMisOnt(){
             <td class="!p-[8px_10px] ![font-family:monospace] !font-semibold">${hlMe(o.sn||'—')}</td>
             <td class="!p-[8px_10px] ![font-family:monospace] !text-[12px] !text-[#64748B]">${hlMe(o.mac||'—')}</td>
             <td class="!p-[8px_10px]">${esc(o.modelo||'—')}</td>
-            <td class="!p-[8px_10px]"><span class="badge ${clsE[o.estado]||'badge-gray'} !text-[10px]">${lblE[o.estado]||(o.estado||'—').toUpperCase()}</span></td>
+            <td class="!p-[8px_10px]"><span class="badge ${clsE[o.estado]||'badge-gray'} !text-[10px]">${lblE[o.estado]||(o.estado||'—').toUpperCase()}</span>${_obsOnt(o)?`<div class="!text-[11px] !text-[#64748B] !mt-[3px] !max-w-[220px] !whitespace-normal" title="${esc(_obsOnt(o))}">📝 ${esc(_obsOnt(o))}</div>`:''}</td>
             <td class="!p-[8px_10px] !text-[11px]">
               <div>🏢 <strong>${esc(o.tecnico_asignado||'—')}</strong></div>
               ${o.estado==='comodato'
