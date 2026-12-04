@@ -35,7 +35,6 @@ async function abrirEnvioMultiple() {
   const hidden = document.getElementById('emModoHidden');
   if(hidden) hidden.value = _emModo;
 
-  window._emEstado = {};
   document.getElementById('emBuscar').value = '';
   document.getElementById('emNota').value = '';
   document.getElementById('emProductosWrap').style.display = 'none';
@@ -142,7 +141,6 @@ function _renderEmLista(productos, q) {
   };
   const lista = document.getElementById('emProductosLista');
   if (!lista) return;
-  _emGuardarEstado();
   if (!productos.length) {
     lista.innerHTML = `<div class="!p-[24px] !text-center !text-[#94A3B8] !text-[13px]">Sin productos que coincidan.</div>`;
     return;
@@ -178,7 +176,6 @@ function _renderEmLista(productos, q) {
       <div class="!text-center !text-[11px] !text-[#94A3B8]">${esRollo ? ('rollo'+(maxInput!=1?'s':'')) : (p.unidad === 'metros' ? 'mts.' : 'uds.')}</div>
     </div>`;
   }).join('');
-  _emRestaurarEstado();
   _actualizarBotonMultiple();
 }
 
@@ -230,54 +227,18 @@ function actualizarEmResumen() {
   _actualizarBotonMultiple();
 }
 
-// Los productos marcados se recuerdan aunque la lista se vuelva a pintar
-// (al buscar, filtrar o cambiar de destinatario) — antes se perdían.
-function _emGuardarEstado() {
-  window._emEstado = window._emEstado || {};
-  document.querySelectorAll('#emProductosLista .em-row').forEach(row => {
-    const ref = row.id.replace(/^emrow_/, '');
-    if (row.classList.contains('em-seleccionado')) {
-      window._emEstado[ref] = {
-        cant: document.getElementById('emcant_' + ref)?.value || '',
-        origen: document.getElementById('emorigen_' + ref)?.value || 'nuevo'
-      };
-    } else {
-      delete window._emEstado[ref];
-    }
-  });
-}
-function _emRestaurarEstado() {
-  const est = window._emEstado || {};
-  Object.keys(est).forEach(ref => {
-    const row = document.getElementById('emrow_' + ref);
-    const check = document.getElementById('emcheck_' + ref);
-    const icon = document.getElementById('emcheckIcon_' + ref);
-    const input = document.getElementById('emcant_' + ref);
-    if (!row || !check || !input) return;
-    row.classList.add('em-seleccionado');
-    check.style.background = '#0C6EDE';
-    check.style.borderColor = '#0C6EDE';
-    if (icon) icon.style.display = '';
-    input.disabled = false;
-    input.style.opacity = '1';
-    input.value = est[ref].cant;
-    const o = document.getElementById('emorigen_' + ref);
-    if (o) o.value = est[ref].origen;
-  });
-}
-
 function _getEmSeleccionados() {
-  _emGuardarEstado();
-  const est = window._emEstado || {};
   const productos = _emTodosLosItems();
   const resultado = [];
   productos.forEach(p => {
-    const e = est[p.ref];
-    if (e) {
-      const cantInput = parseInt(e.cant) || 0;
+    const row = document.getElementById('emrow_' + p.ref);
+    if (row && row.classList.contains('em-seleccionado')) {
+      const cantEl = document.getElementById('emcant_' + p.ref);
+      const cantInput = parseInt(cantEl?.value) || 0;
       const esRollo = p.metrosPorUnidad > 0;
       const cant = esRollo ? cantInput * p.metrosPorUnidad : cantInput;
-      const origenStock = e.origen || 'nuevo';
+      const origenEl = document.getElementById('emorigen_' + p.ref);
+      const origenStock = origenEl?.value || 'nuevo';
       const stockDisponible = origenStock==='recuperado' ? (p.stockRecuperado||0) : _stockCentral(p);
       resultado.push({ ref: p.ref, nombre: p.nombre, unidad: p.unidad || 'unidad', cantidad: cant, stockNeiva: stockDisponible, origenStock });
     }
@@ -1713,6 +1674,16 @@ async function cargarInventarioOnt(){
 }
 
 let _ontInvDebounce = null;
+
+// Observación escrita al recoger/marcar un equipo (motivo del daño o nota del registro)
+function _obsOnt(o){
+  let t = (o.motivo_dano||'').trim();
+  if(!t && o.notas && /^Equipo recogido en campo/.test(o.notas)){
+    const m = o.notas.match(/^Equipo recogido en campo \(cambio de equipo\)\s*(?:—\s*)?(.*)$/s);
+    t = (m && m[1] ? m[1] : '').trim();
+  }
+  return t;
+}
 async function renderInventarioOnt(){
   clearTimeout(_ontInvDebounce);
   _ontInvDebounce = setTimeout(async ()=>{
@@ -1818,7 +1789,7 @@ async function renderInventarioOnt(){
             <td class="!p-[8px_10px] !whitespace-nowrap">COL$ ${o.costo?Number(o.costo).toLocaleString('es-CO'):'0'}</td>
             <td class="!p-[8px_10px] !text-[#64748B] !text-[12px] !whitespace-nowrap">${o.fecha_ingreso?new Date(o.fecha_ingreso).toLocaleDateString('es-CO',{day:'2-digit',month:'2-digit',year:'numeric'}):'—'}</td>
             <td class="!p-[8px_10px] !text-[#64748B] !text-[12px] !whitespace-nowrap">${o.fecha_salida?new Date(o.fecha_salida).toLocaleDateString('es-CO',{day:'2-digit',month:'2-digit',year:'numeric'}):'<span class="!text-[#CBD5E1]">—</span>'}</td>
-            <td class="!p-[8px_10px]"><span class="badge ${clsE[o.estado]||'badge-gray'} !text-[10px]" ${o.motivo_dano?`title="${esc(o.motivo_dano)}"`:''}>${lblE[o.estado]||(o.estado||'—').toUpperCase()}</span></td>
+            <td class="!p-[8px_10px]"><span class="badge ${clsE[o.estado]||'badge-gray'} !text-[10px]" ${o.motivo_dano?`title="${esc(o.motivo_dano)}"`:''}>${lblE[o.estado]||(o.estado||'—').toUpperCase()}</span>${_obsOnt(o)?`<div class="!text-[11px] !text-[#64748B] !mt-[3px] !max-w-[220px] !whitespace-normal" title="${esc(_obsOnt(o))}">📝 ${esc(_obsOnt(o))}</div>`:''}</td>
             <td class="!p-[8px_10px]">${hlInv(o.cliente_nombre||'—')}</td>
             <td class="!p-[8px_10px] !text-[#64748B] !text-[12px]">
               ${o.tecnico_asignado?`<div>🏢 ${hlUsr(o.tecnico_asignado)}</div>`:'<span class="!text-[#CBD5E1]">—</span>'}
