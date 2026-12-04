@@ -2442,6 +2442,7 @@ if ($method === 'POST' && $action === 'registrar_ont_recogida') {
             $estadoElegido === 'dañado' ? $nota : null,
         ]);
         $nuevoId = $pdo->lastInsertId();
+        try { _logOntHistorial($pdo, (int)$nuevoId, 'recogida', 'Equipo recogido en campo (cambio de equipo) — ' . ($estadoElegido === 'dañado' ? 'dañado' : 'sirve, se puede reusar') . ($nota ? ' — Nota: ' . mb_substr($nota, 0, 200) : ''), $miUsuario); } catch (\Throwable $e) { error_log('[registrar_ont_recogida/trazabilidad] ' . $e->getMessage()); }
         auditar($pdo, 'registrar_ont_recogida', 'ont_seriales', "Registrada ONT recogida en campo: $modelo — SN {$serial} ({$estadoFinal})", (string)$nuevoId);
         responder(['ok' => true, 'id' => $nuevoId]);
     } catch (\Throwable $e) {
