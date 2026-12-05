@@ -72,6 +72,40 @@ function _puedeDespacharSeg(s){
     return sesion.usuario===i.enviado_por || sesion.usuario===i.origen;
   });
 }
+
+// Excel de lo que se ve en Seguimiento (respeta pestaña, búsqueda y fechas).
+// Una fila por serial cuando el envío trae "Seriales:" (ONT); si no, una fila por envío.
+function exportarSeguimientoExcel(){
+  const lista=window._segFiltrados||[];
+  if(!lista.length){ toast('No hay envíos para exportar con estos filtros','error'); return; }
+  const XLSX=window.XLSX;
+  if(!XLSX){ toast('Error: librería Excel no cargada','error'); return; }
+  const lbl={aprobado:'Por despachar',en_camino:'En camino',entregado:'Entregado',recibido:'Recibido',cancelado:'Cancelado'};
+  const f=v=>v?String(v).slice(0,16).replace('T',' '):'';
+  const filas=[];
+  lista.forEach(s=>{
+    const m=(s.notas||'').match(/Seriales:\s*([^\n]*)/);
+    const sns=m?m[1].split(',').map(x=>x.trim()).filter(Boolean):[''];
+    sns.forEach(sn=>filas.push({
+      'Serial (SN)':sn,
+      'Producto':s.nombre_producto||s.ref_producto||'',
+      'Tipo':s.tipo||'',
+      'Estado':lbl[s.estado]||s.estado||'',
+      'Origen':s.origen||'',
+      'Destino':s.destino||'',
+      'Transportador':(typeof nombreUsr==='function'?nombreUsr(s.transportador):s.transportador)||'',
+      'Enviado por':(typeof nombreUsr==='function'?nombreUsr(s.enviado_por):s.enviado_por)||'',
+      'Fecha envío':f(s.fecha_envio||s.fecha_aprobado),
+      'Fecha entrega':f(s.fecha_entrega),
+      'Fecha recibido':f(s.fecha_recibido),
+      'Envío #':s.id
+    }));
+  });
+  const ws=XLSX.utils.json_to_sheet(filas);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Seguimiento');
+  XLSX.writeFile(wb,'seguimiento_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
 function _sedesIguales(a,b){
   return (a||'').trim().toLowerCase() === (b||'').trim().toLowerCase();
 }
@@ -124,6 +158,7 @@ function renderSeguimiento(){
     });
   }
 
+  window._segFiltrados=items;
   if(!items.length){
     tbody.innerHTML='<tr><td class="!p-[32px] !text-center !text-[#94A3B8] !text-[13px]" colspan="9">Sin envíos que coincidan con los filtros.</td></tr>';
     const _i0=document.getElementById('segInfoCantidad'); if(_i0) _i0.textContent='';
