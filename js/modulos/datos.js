@@ -2081,12 +2081,28 @@ async function _confirmarTransporteDevolucion(){
       const conError = resultados.filter(r=>r.status==='rejected' || r.value?.error);
       const _motivos = [...new Set(conError.map(r=>r.status==='rejected' ? (r.reason?.message||'Error de conexión') : r.value.error))];
       res = conError.length ? {error:`${conError.length} de ${resultados.length} productos con error: ${_motivos.join(' | ')}`} : {ok:true};
+    } else if(tipo==='ont_multiple'){
+      // Varias ONT en un solo transporte: se devuelve una por una con el mismo transportador y nota
+      const lista = window._ontsDevMultiple || [];
+      const errores = []; const hechas = [];
+      for(const it of lista){
+        try{
+          const r = await _api('cajas','devolver_ont_almacen',{ont_id:it.id, transportador, motivo:notas});
+          if(r.error) errores.push(`${it.sn}: ${r.error}`); else hechas.push(it.id);
+        }catch(e){ errores.push(`${it.sn}: ${(e&&e.message)||'error'}`); }
+      }
+      window._ontsDevMultiple = lista.filter(it=>!hechas.includes(it.id));
+      if(errores.length){
+        if(hechas.length && typeof cargarMisOnt==='function') cargarMisOnt();
+        res = {error:`${errores.length} de ${lista.length} con error${hechas.length?` (las otras ${hechas.length} ya quedaron en camino)`:''}: ${errores.join(' | ')}`};
+      } else { res = {ok:true, total:lista.length}; }
     } else {
       res = await _api('cajas','devolver_ont_almacen',{ont_id:id, transportador, motivo:notas});
     }
     if(res.error){ alerta.textContent=res.error; alerta.className='alerta error'; return; }
     const destinoMsg = ((tipo==='stock'||(tipo==='stock_multiple' && ((_pendienteDevolverStock?.items||[]).length||(_pendienteDevolverStock?.fibra||[]).length))) && (sesion.rol==='tecnico'||sesion.rol==='persona') && _destTipoDev()==='oficina') ? `la oficina de ${_destSedeDev()}` : 'el almacén central';
-    toast(`En camino a ${destinoMsg} — se acreditará cuando lo confirmen recibido ✓`,'success');
+    if(tipo==='ont_multiple') toast(`✓ ${res.total} ONT en camino — quedan pendientes hasta que las confirmen recibidas`,'success');
+    else toast(`En camino a ${destinoMsg} — se acreditará cuando lo confirmen recibido ✓`,'success');
     cerrarModal('modalTransporteDevolucion');
     if(typeof cargarMiFibra==='function') cargarMiFibra().catch(()=>{});
     await Promise.all([_recargarProductos(),_recargarHistorial(),(typeof _recargarSeguimiento==='function'?_recargarSeguimiento():Promise.resolve())]);
