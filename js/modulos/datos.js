@@ -64,7 +64,6 @@ function setTabSeg(t){
 // mayúscula distinta esconda botones que sí deberían mostrarse).
 // ¿Esta sesión puede despachar/cancelar este envío aprobado? (misma regla que el servidor)
 function _puedeDespacharSeg(s){
-  if(sesion.rol==='superadmin') return true;
   const items = s._esGrupo ? s._items : [s];
   return items.every(i=>{
     if(!['solicitud','pedido','asignacion'].includes(i.tipo)) return true;
