@@ -1645,6 +1645,42 @@ async function _confirmarRegistrarOntRecogida(){
     cargarMisOnt();
   }catch(e){ alerta.textContent=(e&&e.message)||'Error al registrar.'; alerta.className='alerta error'; }
 }
+// ONT que esta persona puede devolver (son suyas y no están instaladas)
+function _ontSePuedeDevolver(o){
+  return o.tecnico_asignado===sesion.usuario && (o.estado==='disponible'||o.estado==='dañado'||o.estado==='no_disponible');
+}
+function _meOntSelCambio(){
+  const n = document.querySelectorAll('.meOntChk:checked').length;
+  const barra = document.getElementById('meOntBarraSel'); if(!barra) return;
+  barra.style.display = n ? 'flex' : 'none';
+  document.getElementById('meOntBarraTxt').textContent = n===1 ? '1 ONT marcada' : `${n} ONT marcadas`;
+}
+function _meOntSelTodas(v){
+  document.querySelectorAll('.meOntChk').forEach(c=>{ c.checked = v; });
+  _meOntSelCambio();
+}
+function _devolverOntsMultiple(){
+  const marcadas = [...document.querySelectorAll('.meOntChk:checked')].map(c=>({id:parseInt(c.value), sn:c.dataset.sn||'ONT'}));
+  if(!marcadas.length){ toast('Marca al menos una ONT','error'); return; }
+  window._ontsDevMultiple = marcadas;
+  document.getElementById('tdDevTipo').value = 'ont_multiple';
+  document.getElementById('tdDevId').value = '';
+  document.getElementById('tdDevCantidadWrap').style.display = 'none';
+  const esTec = (sesion.rol==='tecnico'||sesion.rol==='persona');
+  const lista = marcadas.length>4 ? marcadas.slice(0,4).map(m=>m.sn).join(', ')+` y ${marcadas.length-4} más` : marcadas.map(m=>m.sn).join(', ');
+  document.getElementById('tdDevSubtitulo').textContent = `${marcadas.length} ONT (${lista}) — quedan en camino hasta que las confirmen recibidas en ${esTec?'la oficina que te las asignó':'el almacén'}.`;
+  _tdDevLimpiarUsuario();
+  document.getElementById('tdDevBuscarUsuario').value = '';
+  document.getElementById('tdDevNombreExterno').value = '';
+  document.getElementById('tdDevNotas').value = '';
+  document.getElementById('tdDevAlerta').className = 'alerta';
+  document.querySelector('input[name="tdDevTransporte"][value="usuario"]').checked = true;
+  _toggleTdDevTransporte();
+  _tdDevCargarUsuarios();
+  _tdDevPonerDestino(true);
+  if(esTec){ const bd=document.getElementById('tdDevDestino'); if(bd) bd.textContent='📍 Destino: la oficina que te asignó cada ONT.'; }
+  document.getElementById('modalTransporteDevolucion').classList.add('open');
+}
 function _devolverOntAlmacen(id, etiqueta){
   document.getElementById('tdDevTipo').value = 'ont';
   document.getElementById('tdDevId').value = id;
@@ -1970,8 +2006,9 @@ async function cargarMisOnt(){
         + esc(txt.slice(idx+qMe.length));
     };
 
-    grid.innerHTML=`<div class="!overflow-x-auto ![background:white] ![border:1px_solid_#E2E8F0] !rounded-[12px]"><table class="!w-[100%] ![border-collapse:collapse] !text-[13px]">
+    grid.innerHTML=`<div id="meOntBarraSel" style="display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:10px;padding:8px 12px;margin-bottom:8px;"><span id="meOntBarraTxt" class="!text-[13px] !font-semibold !text-[#1E40AF]"></span><button onclick="_devolverOntsMultiple()" class="btn-sm ![background:#0C6EDE] ![color:white]">↩ Devolver las marcadas</button></div><div class="!overflow-x-auto ![background:white] ![border:1px_solid_#E2E8F0] !rounded-[12px]"><table class="!w-[100%] ![border-collapse:collapse] !text-[13px]">
       <thead><tr style="background:#F8FAFC;text-align:left;">
+        <th class="!p-[9px_6px_9px_10px]" style="width:30px;">${todasOnt.some(_ontSePuedeDevolver)?`<input type="checkbox" onchange="_meOntSelTodas(this.checked)" title="Marcar todas las que se pueden devolver" style="width:16px;height:16px;cursor:pointer;">`:''}</th>
         <th class="!p-[9px_10px] !text-[11px] !text-[#94A3B8] !uppercase">Nº Serie</th>
         <th class="!p-[9px_10px] !text-[11px] !text-[#94A3B8] !uppercase">Nº Mac</th>
         <th class="!p-[9px_10px] !text-[11px] !text-[#94A3B8] !uppercase">Modelo</th>
@@ -1984,6 +2021,7 @@ async function cargarMisOnt(){
       <tbody>
         ${todasOnt.map(o=>`
           <tr style="border-bottom:1px solid #F1F5F9;" onmouseover="this.style.background='#FAFBFC'" onmouseout="this.style.background='white'">
+            <td class="!p-[8px_6px_8px_10px]">${_ontSePuedeDevolver(o)?`<input type="checkbox" class="meOntChk" value="${o.id}" data-sn="${esc(o.sn||o.mac||'ONT')}" onchange="_meOntSelCambio()" style="width:16px;height:16px;cursor:pointer;">`:''}</td>
             <td class="!p-[8px_10px] ![font-family:monospace] !font-semibold">${hlMe(o.sn||'—')}</td>
             <td class="!p-[8px_10px] ![font-family:monospace] !text-[12px] !text-[#64748B]">${hlMe(o.mac||'—')}</td>
             <td class="!p-[8px_10px]">${esc(o.modelo||'—')}</td>
