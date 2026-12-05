@@ -3,6 +3,11 @@
 ════════════════════════════════════════════════ */
 let _emModo = 'directo'; // 'directo' | 'solicitud'
 
+// Productos marcados en "Envío múltiple" con su cantidad. Se guardan aparte de la pantalla
+// para que NO se pierdan al buscar otro producto (antes la lista se redibujaba y se borraban).
+let _emSel = {};
+function _emGuardarCant(ref, valor){ if(_emSel[ref]) _emSel[ref].cant = valor; actualizarEmResumen(); }
+function _emGuardarOrigen(ref, valor){ if(_emSel[ref]) _emSel[ref].origen = valor; }
 async function abrirEnvioMultiple() {
   await _recargarUsuarios().catch(()=>{});
   // Cargar disponibilidad de ONT y fibra en almacén central, para poder
@@ -25,6 +30,7 @@ async function abrirEnvioMultiple() {
     }));
   }catch(e){}
 
+  _emSel = {};
   document.getElementById('emDestBuscar').value = '';
   document.getElementById('emSedeDestino').value = '';
   document.getElementById('emDestUsuario').value = '';
@@ -155,7 +161,7 @@ function _renderEmLista(productos, q) {
     const clsStock = stock === 0 ? 'color:#E24B4A;' : _bajoStockMinimo(p) ? 'color:#BA7517;' : 'color:#16A871;';
     const tieneRecuperado = esCentralEm && (p.stockRecuperado||0) > 0;
     const selectorOrigen = tieneRecuperado ? `
-      <select id="emorigen_${p.ref}" onclick="event.stopPropagation();" onchange="event.stopPropagation();" style="font-size:10px;padding:2px 4px;border-radius:6px;border:1px solid #E2E8F0;margin-left:4px;">
+      <select id="emorigen_${p.ref}" onclick="event.stopPropagation();" onchange="event.stopPropagation();_emGuardarOrigen('${p.ref}', this.value)" style="font-size:10px;padding:2px 4px;border-radius:6px;border:1px solid #E2E8F0;margin-left:4px;">
         <option value="nuevo">🆕 Nuevo</option>
         <option value="recuperado">♻️ Recup. (${p.stockRecuperado})</option>
       </select>` : '';
@@ -170,12 +176,26 @@ function _renderEmLista(productos, q) {
       <div style="text-align:center;font-size:12px;font-weight:600;${clsStock}">${stockMostrado} ${suf}</div>
       <div onclick="event.stopPropagation();">
         <input type="number" id="emcant_${p.ref}" class="em-cant" min="1" max="${maxInput}" placeholder="0"
-          oninput="actualizarEmResumen()" disabled data-rollo="${esRollo?1:0}" data-metros-unidad="${p.metrosPorUnidad||0}"
+          oninput="_emGuardarCant('${p.ref}', this.value)" disabled data-rollo="${esRollo?1:0}" data-metros-unidad="${p.metrosPorUnidad||0}"
           style="opacity:0.4;">
       </div>
       <div class="!text-center !text-[11px] !text-[#94A3B8]">${esRollo ? ('rollo'+(maxInput!=1?'s':'')) : (p.unidad === 'metros' ? 'mts.' : 'uds.')}</div>
     </div>`;
   }).join('');
+  // Volver a marcar lo que ya estaba elegido (con su cantidad), aunque se haya buscado otra cosa
+  Object.keys(_emSel).forEach(ref => {
+    const row = document.getElementById('emrow_' + ref);
+    if (!row) return;
+    row.classList.add('em-seleccionado');
+    const check = document.getElementById('emcheck_' + ref);
+    const icon = document.getElementById('emcheckIcon_' + ref);
+    const input = document.getElementById('emcant_' + ref);
+    const orig = document.getElementById('emorigen_' + ref);
+    if (check) { check.style.background = '#0C6EDE'; check.style.borderColor = '#0C6EDE'; }
+    if (icon) icon.style.display = '';
+    if (input) { input.disabled = false; input.style.opacity = '1'; input.value = _emSel[ref].cant || ''; }
+    if (orig && _emSel[ref].origen) orig.value = _emSel[ref].origen;
+  });
   _actualizarBotonMultiple();
 }
 
@@ -195,7 +215,9 @@ function toggleEmProducto(ref) {
     input.value = '';
     input.disabled = true;
     input.style.opacity = '0.4';
+    delete _emSel[ref];
   } else {
+    _emSel[ref] = { cant: '', origen: document.getElementById('emorigen_' + ref)?.value || 'nuevo' };
     row.classList.add('em-seleccionado');
     check.style.background = '#0C6EDE';
     check.style.borderColor = '#0C6EDE';
@@ -231,14 +253,12 @@ function _getEmSeleccionados() {
   const productos = _emTodosLosItems();
   const resultado = [];
   productos.forEach(p => {
-    const row = document.getElementById('emrow_' + p.ref);
-    if (row && row.classList.contains('em-seleccionado')) {
-      const cantEl = document.getElementById('emcant_' + p.ref);
-      const cantInput = parseInt(cantEl?.value) || 0;
+    const sel = _emSel[p.ref];
+    if (sel) {
+      const cantInput = parseInt(sel.cant) || 0;
       const esRollo = p.metrosPorUnidad > 0;
       const cant = esRollo ? cantInput * p.metrosPorUnidad : cantInput;
-      const origenEl = document.getElementById('emorigen_' + p.ref);
-      const origenStock = origenEl?.value || 'nuevo';
+      const origenStock = sel.origen || 'nuevo';
       const stockDisponible = origenStock==='recuperado' ? (p.stockRecuperado||0) : _stockCentral(p);
       resultado.push({ ref: p.ref, nombre: p.nombre, unidad: p.unidad || 'unidad', cantidad: cant, stockNeiva: stockDisponible, origenStock });
     }
