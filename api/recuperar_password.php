@@ -31,13 +31,13 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 /* Intentos de código: devuelve true si el usuario ya agotó sus 5 intentos con el código vigente. */
 function recuperacionBloqueada($pdo, $usuario) {
-    $st = $pdo->prepare("SELECT reset_intentos FROM usuarios WHERE usuario = ? AND reset_token IS NOT NULL AND reset_expira > NOW()");
+    $st = $pdo->prepare("SELECT reset_intentos FROM usuarios WHERE BINARY usuario = ? AND reset_token IS NOT NULL AND reset_expira > NOW()");
     $st->execute([$usuario]);
     $r = $st->fetch();
     return $r && (int)$r['reset_intentos'] >= 5;
 }
 function recuperacionContarFallo($pdo, $usuario) {
-    $pdo->prepare("UPDATE usuarios SET reset_intentos = reset_intentos + 1 WHERE usuario = ? AND reset_token IS NOT NULL AND reset_expira > NOW()")->execute([$usuario]);
+    $pdo->prepare("UPDATE usuarios SET reset_intentos = reset_intentos + 1 WHERE BINARY usuario = ? AND reset_token IS NOT NULL AND reset_expira > NOW()")->execute([$usuario]);
 }
 
 /* ══════════════════════════════════════
@@ -53,9 +53,13 @@ if ($method === 'POST' && $action === 'solicitar') {
     $stmt->execute([$usuario]);
     $u = $stmt->fetch();
 
-    // Respuesta genérica para no revelar si el usuario existe
-    if (!$u || empty($u['correo'])) {
-        responder(['ok' => true, 'msg' => 'Si el usuario existe y tiene correo registrado, recibirá un código.']);
+    // El usuario debe escribirse IGUAL (mayúsculas/minúsculas incluidas).
+    // La base de datos no distingue mayúsculas, así que se compara aquí exacto.
+    if (!$u || $u['usuario'] !== $usuario) {
+        responder(['error' => 'Usuario no encontrado. Verifica que esté escrito exactamente igual (mayúsculas y minúsculas) o que esté registrado.'], 404);
+    }
+    if (empty($u['correo'])) {
+        responder(['error' => 'Este usuario no tiene correo registrado. Pide al administrador que lo actualice.'], 400);
     }
 
     // No se emite un código nuevo si ya se pidió uno hace menos de 1 minuto (evita reiniciar los intentos y llenar el correo).
@@ -114,7 +118,7 @@ if ($method === 'POST' && $action === 'verificar_codigo') {
 
     $stmt = $pdo->prepare("
         SELECT id, usuario, nombre, reset_intentos FROM usuarios
-        WHERE usuario = ? AND reset_token = ? AND reset_expira > NOW() AND estado = 'activo'
+        WHERE BINARY usuario = ? AND reset_token = ? AND reset_expira > NOW() AND estado = 'activo'
     ");
     $stmt->execute([$usuario, $codigo]);
     $u = $stmt->fetch();
@@ -145,7 +149,7 @@ if ($method === 'POST' && $action === 'restablecer') {
 
     $stmt = $pdo->prepare("
         SELECT id, usuario FROM usuarios
-        WHERE usuario = ? AND reset_token = ? AND reset_expira > NOW() AND estado = 'activo'
+        WHERE BINARY usuario = ? AND reset_token = ? AND reset_expira > NOW() AND estado = 'activo'
     ");
     $stmt->execute([$usuario, $codigo]);
     $u = $stmt->fetch();
