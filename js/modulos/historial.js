@@ -747,3 +747,6 @@ function anularGasto(id, nombre, cantidad, quien){
     }
   });
 }
+
+// Compatibilidad: algunos filtros del Historial llaman a este nombre.
+function _histFiltroCambio(){ renderHistorial(); }
