@@ -929,6 +929,51 @@ if ($method === 'POST' && $action === 'cancelar_aprobado') {
     responder(['ok' => true]);
 }
 
+/* ══ NO LLEGÓ (devolución de ONT marcada "entregado" que nunca llegó al almacén) ══ */
+if ($method === 'POST' && $action === 'no_llego') {
+    sesionRequerida();
+    $data = json_decode(file_get_contents('php://input'), true);
+    $id   = intval($data['id'] ?? 0);
+    $nota = trim($data['nota'] ?? '');
+    if (!$id)   responder(['error' => 'ID requerido'], 400);
+    if (!$nota) responder(['error' => 'El motivo es requerido'], 400);
+
+    $pdo->beginTransaction();
+    try {
+        $seg = $pdo->prepare("SELECT * FROM envios_seguimiento WHERE id = ? FOR UPDATE");
+        $seg->execute([$id]);
+        $s = $seg->fetch();
+        if (!$s) { $pdo->rollBack(); responder(['error' => 'Seguimiento no encontrado'], 404); }
+        if ($s['tipo'] !== 'ont_devolucion') { $pdo->rollBack(); responder(['error' => 'Esto solo aplica a devoluciones de ONT'], 400); }
+        if ($s['estado'] !== 'entregado') { $pdo->rollBack(); responder(['error' => 'Solo se puede marcar "No llegó" cuando el envío está Entregado'], 409); }
+        // Solo quien recibe (superadmin, distribuidor o la sede destino)
+        $rol = $_SESSION['rol'] ?? '';
+        $enSede = strtolower(trim($_SESSION['sede'] ?? '')) === strtolower(trim($s['destino'] ?? ''));
+        if (!in_array($rol, ['superadmin', 'distribuidor'], true) && !$enSede) { $pdo->rollBack(); responder(['error' => 'Solo quien debía recibir la ONT puede marcarla como no llegó'], 403); }
+
+        $usuario = $_SESSION['usuario'] ?? '';
+        $motivo  = mb_substr(($s['notas'] ?? '') . "\nNo llegó (marcado por {$usuario}): {$nota}", 0, 1000);
+        $pdo->prepare("UPDATE envios_seguimiento SET estado='cancelado', notas=? WHERE id=? AND estado='entregado'")->execute([$motivo, $id]);
+
+        if (preg_match('/Seriales:\s*(.+)$/m', $s['notas'] ?? '', $m)) {
+            $sns = array_values(array_filter(array_map('trim', explode(',', $m[1]))));
+            if ($sns) {
+                $ph = implode(',', array_fill(0, count($sns), '?'));
+                $estadoVuelta = preg_match('/Estado previo:\s*no_disponible/', $s['notas'] ?? '') ? 'no_disponible' : 'disponible';
+                $pdo->prepare("UPDATE ont_seriales SET estado='{$estadoVuelta}', tecnico_asignado=? WHERE sn IN ($ph) AND estado='en_transito_almacen'")
+                    ->execute(array_merge([$s['enviado_por']], $sns));
+            }
+        }
+        $pdo->commit();
+    } catch (\Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[seguimiento/no_llego] ' . $e->getMessage());
+        responder(['error' => 'No se pudo completar'], 500);
+    }
+    auditar($pdo, 'ont_no_llego', 'seguimiento', "Devolución de ONT #{$id} marcada como no llegó. Motivo: $nota", $s['ref_producto']);
+    responder(['ok' => true]);
+}
+
 /* ══ CANCELAR DESPACHO ══ */
 if ($method === 'POST' && $action === 'cancelar_despacho') {
     sesionRequerida();
