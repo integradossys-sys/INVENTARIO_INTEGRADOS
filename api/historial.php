@@ -66,18 +66,6 @@ if ($method === 'GET' && $action === 'listar') {
         $params[] = '%' . $_GET['producto'] . '%';
         $params[] = '%' . $_GET['producto'] . '%';
     }
-    // Búsqueda por usuario / tipo de usuario: antes solo se filtraba lo ya cargado en pantalla
-    // (las 50 más recientes), por eso los registros más viejos "no aparecían".
-    if (!in_array($rol, ['municipio','tecnico','persona'], true)) {
-        if (!empty($_GET['usuario'])) {
-            $where[]  = "h.enviado_por LIKE ?";
-            $params[] = '%' . $_GET['usuario'] . '%';
-        }
-        if (!empty($_GET['tipo_usuario'])) {
-            $where[]  = "h.enviado_por IN (SELECT usuario FROM usuarios WHERE rol = ?)";
-            $params[] = $_GET['tipo_usuario'];
-        }
-    }
     if (!empty($_GET['municipio']) && $rol !== 'municipio' && $rol !== 'tecnico' && $rol !== 'persona') {
         $where[]  = "destino = ?";
         $params[] = $_GET['municipio'];
@@ -345,29 +333,58 @@ if ($method === 'GET' && $action === 'puntos_mapa') {
             'titulo' => '📡 ONT ' . ($r['modelo'] ?: '') . ' — ' . ($r['cliente_nombre'] ?: ''),
             'producto' => 'ONT ' . ($r['modelo'] ?: 'genérica'),
             'sn' => $r['sn'], 'quien' => $r['tecnico_instalacion'],
-            'cliente' => $r['cliente_nombre'],
             'destino' => $r['cliente_direccion'],
             'fecha' => $r['fecha_instalacion'], 'detalle' => 'Cliente: ' . ($r['cliente_nombre'] ?: '—'),
         ];
     }, $stmtO->fetchAll());
 
-    // Tipo de usuario (rol) y nombre de quien lo hizo, para poder filtrar en el mapa.
-    $puntos = array_merge($gastos, $onts);
-    $quienes = array_values(array_unique(array_filter(array_map(fn($x) => $x['quien'] ?? '', $puntos))));
-    $infoU = [];
-    if ($quienes) {
-        $in = implode(',', array_fill(0, count($quienes), '?'));
-        $stU = $pdo->prepare("SELECT usuario, rol, TRIM(CONCAT(COALESCE(nombre,''),' ',COALESCE(apellido,''))) AS nombre FROM usuarios WHERE usuario IN ($in)");
-        $stU->execute($quienes);
-        foreach ($stU->fetchAll() as $u) $infoU[$u['usuario']] = $u;
+    responder(['puntos' => array_merge($gastos, $onts)]);
+}
+
+/* ══ ANULAR GASTO — se registró por error: devuelve el material a quien lo gastó
+   y el gasto deja de contar (informes, mapa, proyectos). Solo superadmin.
+   Productos por rollo/metros, ventas y ONT/equipos con serial se corrigen aparte. ══ */
+if ($method === 'POST' && $action === 'anular_gasto') {
+    sesionRequerida();
+    if (($_SESSION['rol'] ?? '') !== 'superadmin') responder(['error' => 'Solo el administrador puede anular gastos'], 403);
+    $data   = json_decode(file_get_contents('php://input'), true);
+    $id     = intval($data['id'] ?? 0);
+    $motivo = trim($data['motivo'] ?? '');
+    if (!$id)     responder(['error' => 'ID requerido'], 400);
+    if (!$motivo) responder(['error' => 'Indica por qué se anula'], 400);
+
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare("SELECT * FROM historial WHERE id = ? FOR UPDATE");
+        $st->execute([$id]);
+        $h = $st->fetch();
+        if (!$h) { $pdo->rollBack(); responder(['error' => 'Registro no encontrado'], 404); }
+        if (empty($h['es_gasto'])) { $pdo->rollBack(); responder(['error' => 'Este registro no es un gasto'], 400); }
+        if (!empty($h['anulado'])) { $pdo->rollBack(); responder(['error' => 'Este gasto ya estaba anulado'], 409); }
+        if (!empty($h['es_venta'])) { $pdo->rollBack(); responder(['error' => 'Las ventas no se anulan desde aquí'], 400); }
+        if (in_array(strtoupper($h['ref'] ?? ''), ['FIBRA', 'OLT', 'MIKROTIK'], true) || stripos($h['ref'] ?? '', 'ONT::') === 0) {
+            $pdo->rollBack(); responder(['error' => 'Este tipo de gasto (fibra, ONT o equipo) se corrige aparte'], 400);
+        }
+        $pq = $pdo->prepare("SELECT id, metros_por_unidad FROM productos WHERE ref = ?");
+        $pq->execute([$h['ref']]);
+        $prod = $pq->fetch();
+        if (!$prod) { $pdo->rollBack(); responder(['error' => 'No se encontró el producto de este gasto'], 404); }
+        if (!empty($prod['metros_por_unidad'])) { $pdo->rollBack(); responder(['error' => 'Productos por rollo/metros se corrigen aparte'], 400); }
+        $dueno = $h['enviado_por'] ?: $h['usuario_destino'];
+        if (!$dueno) { $pdo->rollBack(); responder(['error' => 'No se sabe quién gastó este material'], 400); }
+
+        stockUsuarioAjustar($pdo, $prod['id'], $dueno, (float)$h['cantidad']);
+        $me = $_SESSION['usuario'] ?? '';
+        $pdo->prepare("UPDATE historial SET anulado=1, anulado_por=?, anulado_en=NOW(), motivo_anulacion=? WHERE id=? AND anulado=0")
+            ->execute([$me, mb_substr($motivo, 0, 250), $id]);
+        $pdo->commit();
+    } catch (\Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[historial/anular_gasto] ' . $e->getMessage());
+        responder(['error' => 'No se pudo anular el gasto'], 500);
     }
-    foreach ($puntos as &$pt) {
-        $u = $infoU[$pt['quien'] ?? ''] ?? null;
-        $pt['rol'] = $u['rol'] ?? '';
-        $pt['quien_nombre'] = ($u && $u['nombre'] !== '') ? $u['nombre'] : ($pt['quien'] ?? '');
-    }
-    unset($pt);
-    responder(['puntos' => $puntos]);
+    auditar($pdo, 'anular_gasto', 'historial', "Anuló gasto #{$id}: {$h['nombre']} x{$h['cantidad']} de {$dueno} — motivo: $motivo", (string)$id);
+    responder(['ok' => true, 'devuelto_a' => $dueno, 'cantidad' => (float)$h['cantidad']]);
 }
 
 /* ══ MARCAR RETIRADO — algo instalado (mufla, caja, etc.) ya no está ahí:
