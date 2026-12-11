@@ -526,9 +526,16 @@ async function confirmarGastoFibra(){
   if(!proyectoCliente){toast('Escribe el Cliente/Proyecto — es obligatorio para registrar el uso.','error');return;}
   if(!_carreteIdGasto){toast('Error: no seleccionado','error');return;}
   try{
+    // Ubicación GPS (para que el gasto aparezca en el Mapa de actividad). Si el
+    // teléfono/equipo no la da en 6 s o no hay permiso, el gasto se registra igual, sin punto en el mapa.
+    const _pos=await new Promise(res=>{
+      if(!navigator.geolocation) return res(null);
+      navigator.geolocation.getCurrentPosition(p=>res(p.coords),()=>res(null),{enableHighAccuracy:true,timeout:6000,maximumAge:60000});
+    });
+    const _gps=_pos?{lat:_pos.latitude,lng:_pos.longitude}:{};
     const body=_gastoEsSaldo
-      ?{saldo_id:_carreteIdGasto,metros,descripcion:desc,proyecto_cliente:proyectoCliente}
-      :{carrete_id:_carreteIdGasto,metros,descripcion:desc,proyecto_cliente:proyectoCliente};
+      ?{saldo_id:_carreteIdGasto,metros,descripcion:desc,proyecto_cliente:proyectoCliente,..._gps}
+      :{carrete_id:_carreteIdGasto,metros,descripcion:desc,proyecto_cliente:proyectoCliente,..._gps};
     const res=await fetch('api/fibra.php?action=registrar_gasto_fibra',{
       method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},
@@ -537,7 +544,7 @@ async function confirmarGastoFibra(){
     const data=await res.json();
     if(!res.ok||data.error) throw new Error(data.error||'Error');
     cerrarModal('modalGastoFibra');
-    toast(metros+' m registrados ✓','success');
+    toast(metros+' m registrados ✓'+(_pos?'':' (sin ubicación GPS: no saldrá en el mapa)'),_pos?'success':'warn');
     if(_gastoEsSaldo){
       await cargarMiFibra();
     } else {
