@@ -342,6 +342,10 @@ function renderSeguimiento(){
         const quien = destinatarioEspecificoE || solicitanteE || 'el solicitante';
         acciones = `<span class="!text-[11px] !text-[#94A3B8] ![font-style:italic]">Esperando que ${escU(quien)} confirme la recepción…</span>`;
       }
+      // Devolución de ONT que figura entregada pero NO llegó: quien debía recibirla puede devolverla a la oficina.
+      if(s.estado==='entregado' && s.tipo==='ont_devolucion' && !s._esGrupo && esSolicitanteE){
+        acciones += `<button onclick="marcarOntNoLlego(${s.id})" class="btn-sm ![background:#FEF2F2] !text-[#B91C1C] !mt-1">⚠ No llegó</button>`;
+      }
     }
     // Sin botón PDF en seguimiento — el PDF está disponible en Historial de envíos
     const fechas = [
@@ -1309,6 +1313,18 @@ function abrirCancelarAprobado(ids){
   _cancelModoAprobado = true;
   const h = document.querySelector('#modalCancelarDespacho h3'); if(h) h.textContent = 'Cancelar envío aprobado';
   const p = document.querySelector('#modalCancelarDespacho h3 + p'); if(p) p.innerHTML = 'Ya no se necesita: el envío queda <strong>cancelado</strong> y el material sigue disponible en el almacén';
+}
+
+async function marcarOntNoLlego(id){
+  const motivo=(prompt('La ONT NO llegó al almacén. Se devolverá a la oficina que la envió.\nEscribe el motivo (ej: no llegó, no estaba en la caja):')||'').trim();
+  if(!motivo) return;
+  try{
+    const r=await _api('seguimiento','no_llego',{id,nota:motivo});
+    if(r && r.error){ toast(r.error,'error'); return; }
+    await Promise.all([_recargarSeguimiento(),_recargarProductos()]);
+    renderSeguimiento(); renderTabla(); renderStats();
+    toast('Listo: la ONT volvió a la oficina y el envío quedó cancelado ✓','success');
+  }catch(e){ toast(e.message||'No se pudo marcar como no llegó','error'); }
 }
 function abrirCancelarDespacho(id){
   _cancelModoAprobado = false;
