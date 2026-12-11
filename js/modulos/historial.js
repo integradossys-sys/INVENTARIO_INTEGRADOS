@@ -69,7 +69,7 @@ function renderMisPedidos(){
         btnGestion = `<button onclick="abrirGestionPedido('${s.id}')" class="btn-sm ![background:#EAF3DE] !text-[#166534] !mt-[4px]">📋 Gestionar</button>`;
       return `<tr class="fade-row">
         <td>
-          <div class="!font-bold !text-[13px] !text-[#475569]">📦 Pedido múltiple (${numItems} productos)</div>
+          <div class="!font-bold !text-[13px] !text-[#7C3AED]">📦 Pedido múltiple (${numItems} productos)</div>
           ${btnDetalle}
         </td>
         <td style="font-weight:700;">${totalCant} <span class="!text-[11px] !font-normal !text-[#94A3B8]">uds. total</span></td>
@@ -106,23 +106,14 @@ function renderMisPedidos(){
 /* ════════════════════════════════════════════════
    HISTORIAL CON PAGINACIÓN
 ════════════════════════════════════════════════ */
-// Al cambiar un filtro se vuelve a pedir al servidor (así busca en TODO el historial,
-// no solo en la página que está cargada). Espera un momento mientras se escribe.
-let _histFiltroTimer = null;
-function _histFiltroCambio(){
-  clearTimeout(_histFiltroTimer);
-  _histFiltroTimer = setTimeout(()=>cargarHistorialPaginado(1), 350);
-}
 async function cargarHistorialPaginado(pagina){
   _histPagina = pagina || _histPagina;
   const tbody = document.getElementById('tablaHistorial');
   if(tbody) tbody.innerHTML = '<tr><td class="!p-[24px] !text-center !text-[#94A3B8]" colspan="10">Cargando...</td></tr>';
 
   // Leer filtros activos
-  const fecha    = document.getElementById('filtroFecha')?.value        || '';
-  const producto = (document.getElementById('filtroProducto')?.value     || '').trim();
-  const usuarioF = (document.getElementById('filtroUsuarioHist')?.value  || '').trim();
-  const tipoUsrF = document.getElementById('filtroTipoUsuarioHist')?.value || '';
+  const fecha    = document.getElementById('histFiltroFecha')?.value    || '';
+  const producto = document.getElementById('histFiltroProd')?.value     || '';
   const municipio= document.getElementById('histFiltroMun')?.value      || '';
   const origen   = document.getElementById('histFiltroOrigen')?.value   || '';
 
@@ -132,8 +123,6 @@ async function cargarHistorialPaginado(pagina){
   });
   if(fecha)     params.append('fecha',    fecha);
   if(producto)  params.append('producto', producto);
-  if(usuarioF)  params.append('usuario', usuarioF);
-  if(tipoUsrF)  params.append('tipo_usuario', tipoUsrF);
   if(municipio) params.append('municipio',municipio);
   if(origen)    params.append('origen',   origen);
 
@@ -493,7 +482,7 @@ function renderHistorial(){
       return `<span class="badge badge-warn">🕐 Pendiente</span>`;
     }
     const _esGlbl=esGasto(h);
-    if(_esGlbl) return h.es_venta==1 ? `<span class="badge ![background:#EAF3DE] !text-[#166534]">💰 Vendido</span>` : `<span class="badge badge-gray">Gastado</span>`;
+    if(_esGlbl) return h.es_venta==1 ? `<span class="badge ![background:#EAF3DE] !text-[#166534]">💰 Vendido</span>` : `<span class="badge badge-warn">Gastado</span>`;
     if(h.estado==='recibido') return `<span class="badge badge-ok">📦 Recibido</span>`;
     if(h.estado==='entregado') return `<span class="badge badge-brand">✅ Entregado</span>`;
     return `<span class="badge ${ecls[h.estado]||'badge-gray'}">${
@@ -520,14 +509,14 @@ function renderHistorial(){
       const esGastoGrp = !!h._esGastoGrupo;
       const iconoGrp = esGastoGrp ? '🔧' : '📦';
       const tituloGrp = esGastoGrp ? 'Gasto múltiple' : 'Pedido múltiple';
-      const colorGrp = '#0F172A';
-      const fondoGrp = '#F8FAFC';
-      const bordeGrp = '#CBD5E1';
+      const colorGrp = esGastoGrp ? '#B45309' : '#5B21B6';
+      const fondoGrp = esGastoGrp ? '#FFFBEB' : '#F8F5FF';
+      const bordeGrp = esGastoGrp ? '#F59E0B' : '#7C3AED';
       // Cliente/Proyecto del gasto múltiple (todos los items del lote lo
       // comparten — se toma el primero que lo tenga guardado).
       const proyGrp = esGastoGrp ? ((items.find(x=>x.proyectoCliente)||{}).proyectoCliente || '') : '';
       const etiquetaProyGrp = proyGrp
-        ? `<div class="!cursor-pointer !text-[10px] !font-bold !text-[#475569] ![background:#FFF] ![border:1px_solid_#CBD5E1] !inline-block !p-[1px_6px] !rounded-[4px] !mt-[3px]" onclick="event.stopPropagation();abrirDetalleProyecto('${esc(proyGrp)}')" title="Ver todo el proyecto ${esc(proyGrp)}">🏗️ ${esc(proyGrp)}</div>`
+        ? `<div class="!cursor-pointer !text-[10px] !font-bold !text-[#B45309] ![background:#FFF] ![border:1px_solid_#FCD34D] !inline-block !p-[1px_6px] !rounded-[4px] !mt-[3px]" onclick="event.stopPropagation();abrirDetalleProyecto('${esc(proyGrp)}')" title="Ver todo el proyecto ${esc(proyGrp)}">🏗️ ${esc(proyGrp)}</div>`
         : '';
       // Expandir/colapsar detalle
       const gid = 'ghist_'+h.id;
@@ -542,16 +531,16 @@ function renderHistorial(){
             </div>
           </div>
         </td>
-        <td>${h.usuarioDestino?`<span class="badge badge-gray !text-[11px]">👤 ${esc(h.usuarioDestino)}</span><div class="!text-[10px] !text-[#64748B] !mt-[2px]">${esc(h.destino||'')}</div>`:`<span class="badge badge-gray !text-[11px]">${esc(h.destino)}</span>`}</td>
+        <td>${h.usuarioDestino?`<span class="badge badge-brand !text-[11px]">👤 ${esc(h.usuarioDestino)}</span><div class="!text-[10px] !text-[#64748B] !mt-[2px]">${esc(h.destino||'')}</div>`:`<span class="badge badge-brand !text-[11px]">${esc(h.destino)}</span>`}</td>
         <td style="font-weight:700;">${total} <span class="!text-[11px] !text-[#94A3B8]">uds.</span></td>
         <td class="!text-[12px] !text-[#64748B]">${escU(envBy)}</td>
         <td class="!text-[12px] !text-[#64748B]">${escU(h.aprobadoPor||'—')}</td>
-        <td>${esGastoGrp ? '<span class="badge badge-gray">Gastado</span>' : (items.every(x=>x.estado==='rechazado') ? (()=>{ const _m=[...new Set(items.map(x=>x.motivo).filter(Boolean))].join(' · '); return '<span class="badge badge-danger">❌ Rechazado</span>'; })() : items.some(x=>x.estado==='recibido') ? '<span class="badge badge-ok">📦 Recibido</span>' : '<span class="badge badge-ok">✅ Entregado</span>')}</td>
+        <td>${esGastoGrp ? '<span class="badge badge-warn">Gastado</span>' : (items.every(x=>x.estado==='rechazado') ? (()=>{ const _m=[...new Set(items.map(x=>x.motivo).filter(Boolean))].join(' · '); return '<span class="badge badge-danger">❌ Rechazado</span>'; })() : items.some(x=>x.estado==='recibido') ? '<span class="badge badge-ok">📦 Recibido</span>' : '<span class="badge badge-ok">✅ Entregado</span>')}</td>
         <td class="!text-[12px] !text-[#475569] !max-w-[220px]">${(()=>{ if(esGastoGrp || !items.every(x=>x.estado==='rechazado')) return ''; const _m=[...new Set(items.map(x=>x.motivo).filter(Boolean))].join(' · '); return _m?`<div class="![white-space:normal] !leading-[1.5]">❌ Motivo: ${hlHist(_m)}</div>`:'<span class="!text-[#CBD5E1]">—</span>'; })()}</td>
         <td class="!text-[11px] !text-[#64748B]">${fmtDate(h.fecha)}</td>
-        <td>${pdfId?`<button onclick="event.stopPropagation();abrirRemision('${pdfId}','${pdfTipo}')" class="btn-sm ![background:#E2E8F0] !text-[#5B21B6] !whitespace-nowrap"><svg class="!inline ![vertical-align:middle] !mr-[2px]" width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>PDF</button>`:'—'}</td>
+        <td>${pdfId?`<button onclick="event.stopPropagation();abrirRemision('${pdfId}','${pdfTipo}')" class="btn-sm ![background:#EDE9FE] !text-[#5B21B6] !whitespace-nowrap"><svg class="!inline ![vertical-align:middle] !mr-[2px]" width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>PDF</button>`:'—'}</td>
       </tr>
-      <tr id="${gid}" style="display:none;background:#F8FAFC;">
+      <tr id="${gid}" style="display:none;background:#FAF7FF;">
         <td class="!p-[0_0_0_32px]" colspan="10">
           <table class="!w-[100%] ![border-collapse:collapse]">
             <thead><tr class="!text-[11px] !text-[#94A3B8] !uppercase !tracking-[.05em]">
@@ -567,8 +556,8 @@ function renderHistorial(){
                 const cantTxt = esRolloX
                   ? (()=>{const _q=cantRolloPartes(prodX,x.cantidad); return `${_q.n} ${_q.suf}`;})()
                   : `${x.cantidad} <span class="!text-[#94A3B8]">${x.unidadEnvio==='metros'?'mts.':'uds.'}</span>`;
-                return `<tr class="![border-top:1px_solid_#E2E8F0]">
-                <td class="!p-[6px_8px] ![font-family:monospace] !text-[11px] !text-[#475569]">${esc(x.ref)}</td>
+                return `<tr class="![border-top:1px_solid_#EDE9FE]">
+                <td class="!p-[6px_8px] ![font-family:monospace] !text-[11px] !text-[#7C3AED]">${esc(x.ref)}</td>
                 <td class="!p-[6px_8px] !text-[12px] !font-semibold">${esc(x.nombre)}${x.seriales?`<div class="!text-[11px] !font-semibold !text-[#475569] !mt-[2px]">🔢 SN: ${esc(x.seriales)}</div>`:''}</td>
                 <td class="!p-[6px_8px] !text-[12px]">${cantTxt}</td>
                 <td class="!p-[6px_8px]">${x.estado==='rechazado'?`<span class="badge badge-danger !text-[10px]">❌ Rechazado</span>${x.motivo?`<div class="!text-[10px] !text-[#E24B4A]">${esc(x.motivo)}</div>`:''}`:`<span class="badge badge-ok !text-[10px]">${x.estado==='recibido'?'📦 Recibido':'✅ Entregado'}</span>`}</td>
@@ -601,7 +590,7 @@ function renderHistorial(){
     // Una sola columna "Movimiento" que combina tipo + estado
     let movBadge;
     if(esG){
-      movBadge = h.es_venta==1 ? `<span class="badge ![background:#EAF3DE] !text-[#166534]">💰 Venta registrada</span>` : `<span class="badge badge-gray">💸 Gasto registrado</span>`;
+      movBadge = h.es_venta==1 ? `<span class="badge ![background:#EAF3DE] !text-[#166534]">💰 Venta registrada</span>` : `<span class="badge badge-warn">💸 Gasto registrado</span>`;
     } else if(h._esPedido){
       const r=h._estadoReal;
       if(r==='rechazado')
@@ -626,8 +615,8 @@ function renderHistorial(){
       movBadge=`<span class="badge ![background:#EAF3DE] !text-[#166534]">📥 Ingreso</span>`;
     } else if(h._origen==='devolucion' || /↩️ Devolución/.test(h.descripcion||'')){
       movBadge = h.estado==='recibido'
-        ? `<span class="badge ![background:#F1F5F9] !text-[#475569]">↩️ Devolución recibida</span>`
-        : `<span class="badge ![background:#F1F5F9] !text-[#475569]">↩️ Devolución</span>`;
+        ? `<span class="badge ![background:#E0F2FE] !text-[#0369A1]">↩️ Devolución recibida</span>`
+        : `<span class="badge ![background:#E0F2FE] !text-[#0369A1]">↩️ Devolución</span>`;
       const _mRec = (h.descripcion||'').match(/Recogido (reutilizable|dañado)( \(\d+\) \+ dañado \(\d+\))?/);
       if(_mRec){
         const _mix = !!_mRec[2], _dan = _mRec[1]==='dañado';
@@ -663,13 +652,16 @@ function renderHistorial(){
       ? `<div class="!text-[10px] !font-bold !text-[#B91C1C] ![background:#FEE2E2] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]" title="Material de ${esc(mUsoPrestamo[1].trim())}, prestado y usado por ${esc(mUsoPrestamo[2].trim())}">🤝 Usó ${esc(mUsoPrestamo[2].trim())}</div><br>`
       : '';
     const etiquetaRetirado = h.retirado
-      ? `<div class="!text-[10px] !font-bold !text-[#475569] ![background:#F1F5F9] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]" title="Retirado por ${esc(h.retiradoPor||'')} — ${esc(h.retiradoMotivo||'')}">🚫 Retirado — ${esc(h.retiradoMotivo||'')}</div><br>`
+      ? `<div class="!text-[10px] !font-bold !text-[#92400E] ![background:#FEF3C7] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]" title="Retirado por ${esc(h.retiradoPor||'')} — ${esc(h.retiradoMotivo||'')}">🚫 Retirado — ${esc(h.retiradoMotivo||'')}</div><br>`
+      : '';
+    const etiquetaGastoAnulado = (h._esGasto||h.es_gasto) && h.anulado
+      ? `<div class="!text-[10px] !font-bold !text-[#B91C1C] ![background:#FEE2E2] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]" title="${esc(h.motivoAnulacion||'')}">↩ Gasto anulado${h.anuladoPor?' por '+esc(h.anuladoPor):''}</div><br>`
       : '';
     const etiquetaProyecto = h.proyectoCliente
-      ? `<div class="!cursor-pointer !text-[10px] !font-bold !text-[#475569] ![background:#F1F5F9] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]" onclick="event.stopPropagation();abrirDetalleProyecto('${esc(h.proyectoCliente)}')" title="Ver todo el proyecto ${esc(h.proyectoCliente)}">🏗️ ${esc(h.proyectoCliente)}</div><br>`
+      ? `<div class="!cursor-pointer !text-[10px] !font-bold !text-[#B45309] ![background:#FFFBEB] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]" onclick="event.stopPropagation();abrirDetalleProyecto('${esc(h.proyectoCliente)}')" title="Ver todo el proyecto ${esc(h.proyectoCliente)}">🏗️ ${esc(h.proyectoCliente)}</div><br>`
       : '';
     const productoCell = `<td class="!font-semibold !relative">
-      ${etiquetaRetirado}${etiquetaRecuperado}${etiquetaPrestamo}${etiquetaProyecto}
+      ${etiquetaGastoAnulado}${etiquetaRetirado}${etiquetaRecuperado}${etiquetaPrestamo}${etiquetaProyecto}
       <span onclick="(()=>{document.querySelectorAll('.hist-pop').forEach(x=>x.style.display='none');const p=document.getElementById('${popoverId}');if(p){const r=this.getBoundingClientRect();p.style.top=(r.bottom+6)+'px';p.style.left=r.left+'px';p.style.display=p.style.display==='block'?'none':'block';}})()" 
         style="cursor:pointer;border-bottom:1px dashed #CBD5E1;">${hlHist(h.nombre||'—')}</span>
       ${h.seriales?`<div class="!text-[11px] !font-semibold !text-[#475569] !mt-[3px]">🔢 SN: ${hlHist(h.seriales)}</div>`:''}
@@ -682,10 +674,10 @@ function renderHistorial(){
       </div>` : ''}
     </td>`;
 
-    return `<tr class="fade-row" style="">
+    return `<tr class="fade-row" style="${esG?'background:#FFFBF2;':h._esPedido&&h._estadoReal==='en_gestion'?'background:#F0F7FF;':h._esPedido&&h._estadoReal==='rechazado'?'background:#FFF5F5;':''}">
       <td><span class="![font-family:monospace] !text-[11px] ![background:#F1F5F9] !p-[2px_6px] !rounded-[5px]">${hlHist(h.ref||'—')}</span></td>
       ${productoCell}
-      <td>${h.usuarioDestino?`<span class="badge badge-gray">👤 ${esc(h.usuarioDestino)}</span><div class="!text-[10px] !text-[#64748B] !mt-[2px]">${esc(h.destino||'')}</div>`:`<span class="badge badge-gray">${esc(h.destino||'—')}</span>`}</td>
+      <td>${h.usuarioDestino?`<span class="badge ${esG?'badge-warn':'badge-brand'}">👤 ${esc(h.usuarioDestino)}</span><div class="!text-[10px] !text-[#64748B] !mt-[2px]">${esc(h.destino||'')}</div>`:`<span class="badge ${esG?'badge-warn':'badge-brand'}">${esc(h.destino||'—')}</span>`}</td>
       <td class="!font-semibold">${prodInfo && prodInfo.metrosPorUnidad ? (()=>{const _q=cantRolloPartes(prodInfo,h.cantidad||0); return `${_q.n} <span class="!text-[11px] !font-normal !text-[#94A3B8]">${_q.suf}</span>`;})() : `${h.cantidad||0} <span class="!text-[11px] !font-normal !text-[#94A3B8]">${h.unidadEnvio==='metros'?'mts.':sufijo(h.ref)}</span>`}</td>
       <td class="!text-[12px] !text-[#64748B]">${hlUsrHist(h.enviadoPor?nombreUsr(h.enviadoPor):'—')}</td>
       <td class="!text-[12px] !text-[#64748B]">${escU(aprobadoPor)}</td>
@@ -727,13 +719,31 @@ function renderHistorial(){
         else if(h._esGasto){ pid=h.id; ptipo='gasto'; }
         else { pid=h._solicitudId||h.id; ptipo='solicitud'; }
         if(!pid) return '<span style="color:#E2E8F0;font-size:11px;">—</span>';
-        return '<button onclick="abrirRemision(\''+pid+'\',\''+ptipo+'\')" class="btn-sm" style="background:#EAF3DE;color:#166534;white-space:nowrap;" title="Ver remisión PDF"><svg width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="display:inline;vertical-align:middle;margin-right:2px;"><path stroke-linecap="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>PDF</button>';
+        const _btnAnularGasto = (h._esGasto && !h.anulado && !h.es_venta && !esEnvioDirecto && sesion?.rol==='superadmin')
+          ? `<button onclick="anularGasto('${h.id}','${esc(h.nombre).replace(/'/g,"\\'")}',${h.cantidad||0},'${esc(h.enviadoPor||'').replace(/'/g,"\\'")}')" class="btn-sm ![background:#FCEBEB] !text-[#B91C1C] !whitespace-nowrap !ml-[4px]" title="Anular este gasto y devolver el material">↩ Anular</button>`
+          : '';
+        return '<div style="display:flex;">'+'<button onclick="abrirRemision(\''+pid+'\',\''+ptipo+'\')" class="btn-sm" style="background:#EDE9FE;color:#5B21B6;white-space:nowrap;" title="Ver remisión PDF"><svg width="11" height="11" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" style="display:inline;vertical-align:middle;margin-right:2px;"><path stroke-linecap="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>PDF</button>'+_btnAnularGasto+'</div>';
       })()}</td>
     </tr>`;
   }).join('');
 }
-function _histLimpiarFiltros(){
-  ['filtroFecha','filtroProducto','filtroUsuarioHist','filtroTipoUsuarioHist','filtroEnviadoPor'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
-  if(typeof setTabHistorial==='function') setTabHistorial('todos');
-  if(typeof _histFiltroCambio==='function') _histFiltroCambio();
+function anularGasto(id, nombre, cantidad, quien){
+  mostrarConfirmar({
+    icono:'↩', color:'#B91C1C',
+    titulo:'¿Anular este gasto?',
+    desc:`Se le devuelven ${cantidad} de "${nombre}" a ${quien||'quien lo gastó'} y el gasto deja de contar en informes y mapa. Usa esto cuando se registró por error.`,
+    btnTxt:'Sí, anular gasto', btnColor:'#B91C1C',
+    withNotes:true,
+    notesLabel:'¿Por qué se anula? (obligatorio)',
+    notesPlaceholder:'Ej: se gastó en el lugar equivocado, no se instaló...',
+    notesRequired:true,
+    onConfirmar: async(motivo)=>{
+      try{
+        const r = await _api('historial','anular_gasto',{id:parseInt(id), motivo});
+        if(r && r.error){ toast(r.error,'error'); return; }
+        toast('Gasto anulado — material devuelto a '+(r.devuelto_a||'su dueño')+' ✓','success');
+        await cargarHistorialPaginado(_histPagina);
+      }catch(e){ toast(e.message||'No se pudo anular el gasto','error'); }
+    }
+  });
 }
