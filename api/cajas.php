@@ -2133,8 +2133,40 @@ if ($method === 'GET' && $action === 'trazabilidad_ont') {
 
     $hist = $pdo->prepare("SELECT * FROM ont_historial WHERE ont_id = ? ORDER BY fecha ASC");
     $hist->execute([$o['id']]);
+    $eventos = $hist->fetchAll();
 
-    responder(['ont' => $o, 'historial' => $hist->fetchAll()]);
+    // Asignaciones/envíos hechos desde Seguimiento: muchos no dejaron evento en
+    // ont_historial, así que se leen de envios_seguimiento (quién la despachó,
+    // desde qué oficina y a quién) y se mezclan en la línea de tiempo.
+    try {
+        $sg = $pdo->prepare("SELECT es.id, es.tipo, es.estado, es.origen, es.destino, es.enviado_por, es.fecha_envio,
+                                    COALESCE(NULLIF(s.nombre,''), u.sede, '') AS sede_envia, sol.aprobado_por
+                             FROM envios_seguimiento es
+                             LEFT JOIN usuarios u ON u.usuario = es.enviado_por
+                             LEFT JOIN sedes s ON s.id = u.sede_id
+                             LEFT JOIN solicitudes sol ON sol.id = es.referencia_id AND es.tipo = 'solicitud'
+                             WHERE es.notas LIKE ? AND es.tipo <> 'ont_devolucion'
+                             ORDER BY es.fecha_envio ASC");
+        $sg->execute(['%' . $o['sn'] . '%']);
+        foreach ($sg->fetchAll() as $e) {
+            $min = substr((string)$e['fecha_envio'], 0, 16);
+            $yaEsta = false;
+            foreach ($eventos as $ev) {
+                if ($ev['evento'] === 'asignada' && substr((string)$ev['fecha'], 0, 16) === $min) { $yaEsta = true; break; }
+            }
+            if ($yaEsta) continue;
+            $quien = $e['enviado_por'] . ($e['sede_envia'] ? ' (' . $e['sede_envia'] . ')' : '');
+            $eventos[] = [
+                'id' => 'seg' . $e['id'], 'ont_id' => $o['id'], 'evento' => 'asignada',
+                'detalle' => "Enviada por $quien" . ($e['origen'] ? " desde {$e['origen']}" : '') . " hacia {$e['destino']} — envío #{$e['id']} ({$e['estado']})"
+                             . (!empty($e['aprobado_por']) ? " · aprobó {$e['aprobado_por']}" : ''),
+                'usuario' => $e['enviado_por'], 'fecha' => $e['fecha_envio'],
+            ];
+        }
+        usort($eventos, fn($a, $b) => strcmp((string)$a['fecha'], (string)$b['fecha']));
+    } catch (\Throwable $e) { error_log('[trazabilidad_ont/seguimiento] ' . $e->getMessage()); }
+
+    responder(['ont' => $o, 'historial' => $eventos]);
 }
 
 
