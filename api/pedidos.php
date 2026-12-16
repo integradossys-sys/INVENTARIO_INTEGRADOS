@@ -142,6 +142,17 @@ if ($method === 'POST' && $action === 'aprobar_directo') {
     }
 
     $cant = intval($s['cantidad']);
+    // Cantidad a aprobar (opcional): se puede aprobar MENOS de lo pedido, nunca más.
+    $cantSolicitada = $cant;
+    if (isset($d['cantidad_aprobada']) && $d['cantidad_aprobada'] !== '') {
+        $cantAp = intval($d['cantidad_aprobada']);
+        if ($cantAp < 1)             responder(['error' => 'La cantidad a aprobar debe ser al menos 1'], 400);
+        if ($cantAp > $cantSolicitada) responder(['error' => "No puedes aprobar más de lo pedido ($cantSolicitada)"], 400);
+        $cant = $cantAp;
+    }
+    if ($cant !== $cantSolicitada) {
+        $nota = trim("Cantidad pedida: $cantSolicitada · aprobada: $cant" . ($nota !== '' ? " — $nota" : ''));
+    }
 
     // NO descontar stock aquí — se descuenta cuando se marque "en camino" en seguimiento
 
@@ -153,6 +164,7 @@ if ($method === 'POST' && $action === 'aprobar_directo') {
     $setAprob = ["estado='atendido'", "fecha_respuesta=NOW()"];
     $paramsAprob = [];
     if ($nota !== '' && in_array('motivo', $pcolsAprob)) { $setAprob[] = "motivo=?"; $paramsAprob[] = $nota; }
+    if ($cant !== $cantSolicitada && in_array('cantidad_aprobada', $pcolsAprob)) { $setAprob[] = "cantidad_aprobada=?"; $paramsAprob[] = $cant; }
     $paramsAprob[] = $id;
     $pdo->prepare("UPDATE pedidos_municipio SET " . implode(', ', $setAprob) . " WHERE id=?")->execute($paramsAprob);
 
@@ -217,9 +229,8 @@ if ($method === 'POST' && $action === 'atender') {
         $cant = intval($s['cantidad']);
 
         // Verificar stock
-        $dispTotal = intval($p['stock_neiva']) + intval($p['stock_recuperado'] ?? 0); // nuevo + recuperado
-        if ($cant > $dispTotal) {
-            $motivo = "Stock insuficiente. Disponible: {$dispTotal}";
+        if ($cant > intval($p['stock_neiva'])) {
+            $motivo = "Stock insuficiente. Disponible: {$p['stock_neiva']}";
             $pdo->prepare("UPDATE pedidos_municipio SET estado='rechazado',motivo=?,rechazado_por='Sistema',fecha_respuesta=NOW() WHERE id=?")
                 ->execute([$motivo, $id]);
             responder(['ok'=>true,'estado'=>'rechazado','motivo'=>$motivo]);
