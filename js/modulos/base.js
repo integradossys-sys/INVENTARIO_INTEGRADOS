@@ -52,19 +52,6 @@ function _stockCentral(p){
   if(!p||!p.stock) return p?.stock_neiva||0;
   return p.stock['Almacen Central']||p.stock_neiva||0;
 }
-// Lo que se puede PEDIR al almacén: el stock nuevo + lo recuperado (material recogido
-// reutilizable que ya llegó). Quien aprueba/despacha elige de cuál sale. Los productos por
-// rollo y las ONT/fibra no usan stock recuperado, así que quedan igual.
-function _stockPedible(p){
-  if(p && p._stockEspecial!==undefined) return p._stockEspecial;
-  const base=_stockCentral(p);
-  return p && !p.metrosPorUnidad ? base+(p.stockRecuperado||0) : base;
-}
-// Aviso de cuánto del stock pedible es material recogido (♻️), para mostrarlo junto al número.
-function _txtRecogido(p){
-  const r = (p && !p.metrosPorUnidad && p._stockEspecial===undefined) ? (p.stockRecuperado||0) : 0;
-  return r>0 ? ` (♻️ ${r} recogido)` : '';
-}
 function getSedesActivas(){return getSedes().filter(s=>s.activa==1||s.activa==null||s.activa===undefined);}
 function getSedesMunicipio(){
   // "Almacen Central" está reservado en todo el sistema como sinónimo del
@@ -110,7 +97,6 @@ const PERMISOS_DISPONIBLES = {
   // Historial y reportes
   ver_historial:       "Ver historial de movimientos",
   ver_reportes:        "Ver y exportar reportes Excel",
-  ver_informes:        "Ver Informes (solo lectura): ONT por oficina, gastos, pedidos y material dañado. No incluye ventas ni proveedores",
 
   // ONT y Fibra
   registrar_ont:       "Ingreso de equipos/FO (escaneo de ONT, OLT, fibra)",
@@ -183,7 +169,7 @@ const PERMISOS_DEFAULT = {
   municipio: [
     "ver_inventario","ver_historial","crear_solicitudes","enviar_material",
     "registrar_gastos","ver_mis_equipos","registrar_ont",
-    "ver_reportes"
+    "registrar_ingresos","ver_reportes"
   ],
 
   tecnico: [
@@ -632,6 +618,7 @@ function _confirmarRegistroLlegada(que, detalle){
 }
 
 function mostrarConfirmar({icono,color,titulo,desc,btnTxt,btnColor,onConfirmar,requirePassword,withNotes,notesLabel,notesPlaceholder,notesRequired,avisoResponsabilidad}){
+  document.getElementById('modalConfirmarCantBox')?.remove();
   document.getElementById('modalConfirmarIcono').style.background=color+'22';
   document.getElementById('modalConfirmarIcono').innerHTML=`<span style="font-size:24px;">${icono}</span>`;
   document.getElementById('modalConfirmarTitulo').textContent=titulo;
