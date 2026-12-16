@@ -3,15 +3,6 @@
 ════════════════════════════════════════════════ */
 /* ── Ingreso de mercancía (llegó stock nuevo, se suma al existente) ── */
 let _ingresoRefActual = null;
-// Estado de un pedido múltiple tal como se muestra en las listas. Si el pedido
-// figura aprobado pero TODOS sus productos fueron rechazados/cancelados, se
-// muestra Rechazado (así no aparece en el filtro Aprobados).
-function _estadoPedAgrupBase(p){
-  const items = p.items||[];
-  if((p.estado==='aprobado'||p.estado==='parcial') && items.length && items.every(i=>i.estado==='rechazada')) return 'rechazada';
-  return p.estado==='aprobado'?'aprobada':p.estado==='rechazado'?'rechazada':p.estado==='parcial'?'aprobada':p.estado;
-}
-
 function abrirIngresoStock(){
   _ingresoRefActual = null;
   _ingresoEsFibra = null;
@@ -699,18 +690,11 @@ function _notaMotivoGrupo(pid, items){
 // Motivo del rechazo de un pedido múltiple: sale de la nota con el sello "[Rechazó · usuario] motivo".
 // Así se ve directo en la lista (antes solo aparecía dentro de "Ver detalles").
 function _motivoDecisionPedAgrup(p){
-  const itemsP = (p && p.items) || [];
-  const todoRech = itemsP.length>0 && itemsP.every(i=>i.estado==='rechazada');
-  if(!p || !(['rechazado','rechazada','parcial'].includes(p.estado) || todoRech)) return '';
+  if(!p || !['rechazado','rechazada','parcial'].includes(p.estado)) return '';
   const lineas = String(p.nota||'').split('\n');
   for(let i=lineas.length-1;i>=0;i--){
     const m = lineas[i].match(/^\[(Rechaz[oó]|Aprob[oó] parcialmente)[^\]]*\]\s*(.+)$/);
     if(m) return m[2].trim();
-  }
-  // Pedido cancelado antes de despachar: el motivo queda en sus productos
-  if(todoRech){
-    const it = itemsP.find(i=>i.motivo);
-    if(it) return String(it.motivo).trim();
   }
   return '';
 }
@@ -828,7 +812,7 @@ function renderSolicitudes(){
         unidadEnvio: 'pedido',
         solicitadoPor: p.solicitado_por,
         gestionadoPor: p.gestionado_por,
-        estado: (p.estado==='parcial' && _estadoPedAgrupBase(p)==='aprobada') ? 'parcial' : _estadoPedAgrupBase(p),
+        estado: p.estado==='aprobado'?'aprobada':p.estado==='rechazado'?'rechazada':p.estado,
         fecha: p.fecha,
         _esPedidoAgrupado: true,
         _pedidoAgrupadoId: p.id,
@@ -1386,7 +1370,7 @@ function renderSolicitudesMunicipio(){
     unidadPedido: 'pedido',
     solicitado_por: p.solicitado_por,
     estado: (()=>{
-      const base = _estadoPedAgrupBase(p);
+      const base = p.estado==='aprobado'?'aprobada':p.estado==='rechazado'?'rechazada':p.estado==='parcial'?'aprobada':p.estado;
       // Si TODOS los productos de este pedido ya están en camino (o más
       // avanzados) en su seguimiento real, se refleja aquí también.
       const items = p.items||[];
@@ -1411,7 +1395,7 @@ function renderSolicitudesMunicipio(){
 
   // Contadores
   const pend=pedidos.filter(p=>p.estado==='pendiente').length;
-  const rech=pedidos.filter(p=>p.estado==='rechazado'||p.estado==='rechazada').length;
+  const rech=pedidos.filter(p=>p.estado==='rechazado').length;
   const badge=document.getElementById('badgePedidosMunicipio');
   if(badge)badge.textContent=pend?pend+' pendientes':'';
   const apro=pedidos.filter(p=>p.estado==='atendido'||p.estado==='aprobada'||p.estado==='aprobado'||p.estado==='parcial').length;
@@ -1438,8 +1422,6 @@ function renderSolicitudesMunicipio(){
     pedidos=pedidos.filter(p=>p.estado==='en_camino');
   else if(_tabPed==='recibida')
     pedidos=pedidos.filter(p=>p.estado==='recibida'||p.estado==='recibido');
-  else if(_tabPed==='rechazado')
-    pedidos=pedidos.filter(p=>p.estado==='rechazado'||p.estado==='rechazada');
   else if(_tabPed!=='todos')
     pedidos=pedidos.filter(p=>p.estado===_tabPed);
   if(q) pedidos=pedidos.filter(p=>(p.nombre||'').toLowerCase().includes(q)||(p.ref||'').toLowerCase().includes(q)
@@ -1578,6 +1560,9 @@ function renderSolicitudesMunicipio(){
 }
 
 async function aprobarPedidoDirecto(id){
+  const _ped = (typeof getPedidosMun==='function' ? getPedidosMun() : []).find(x=>String(x.id)===String(id));
+  const _cantPed = parseInt(_ped?.cantidad||0);
+  const _uni = (_ped?.unidadPedido==='metros'||_ped?.unidad_pedido==='metros') ? 'mts.' : 'uds.';
   mostrarConfirmar({
     icono:'✓', color:'#16A871',
     titulo:'Aprobar pedido',
@@ -1588,7 +1573,10 @@ async function aprobarPedidoDirecto(id){
     notesPlaceholder:'Ej: se aprueba con cambio de cantidad, prioridad alta…',
     onConfirmar: async(observacion)=>{
       try{
-        const res=await _api('pedidos','aprobar_directo',{id, observacion: observacion||''});
+        const _cEl = document.getElementById('modalConfirmarCantInp');
+        const _cAp = _cEl ? parseInt(_cEl.value||'0') : 0;
+        if(_cEl && (!_cAp || _cAp<1 || _cAp>_cantPed)){ toast('La cantidad debe estar entre 1 y '+_cantPed,'error'); return; }
+        const res=await _api('pedidos','aprobar_directo',{id, observacion: observacion||'', ...(_cEl?{cantidad_aprobada:_cAp}:{})});
         await Promise.all([_recargarPedidos(),_recargarProductos(),_recargarHistorial(),_recargarSolicitudes(),_recargarPedidosAgrupados()]);
         renderSolicitudesMunicipio();renderMisSolicitudes();renderStats();renderHistorial();updateNotifBadges();
         toast(`✓ Aprobado — ${res.cantidad} uds. de "${res.producto}" → ${res.municipio}`,'success');
@@ -1596,6 +1584,18 @@ async function aprobarPedidoDirecto(id){
       }catch(e){toast(e.message||'Error al aprobar pedido','error');}
     }
   });
+  // Campo para cambiar la cantidad antes de aprobar (puede ser menos de lo pedido)
+  if(_cantPed>0){
+    const notasBox = document.getElementById('modalConfirmarNotasBox');
+    if(notasBox){
+      const box = document.createElement('div');
+      box.id = 'modalConfirmarCantBox';
+      box.style.cssText = 'margin-bottom:14px;text-align:left;';
+      box.innerHTML = `<label style="font-size:13px;font-weight:600;color:#334155;display:block;margin-bottom:4px;">🔢 Cantidad a aprobar <span style="color:#94A3B8;font-weight:400;">(pidieron ${_cantPed} ${_uni})</span></label>
+        <input type="number" id="modalConfirmarCantInp" min="1" max="${_cantPed}" step="1" value="${_cantPed}" class="inp" style="width:100%;">`;
+      notasBox.parentNode.insertBefore(box, notasBox);
+    }
+  }
 }
 
 async function atenderPedidoMunicipio(id){
@@ -1700,10 +1700,10 @@ function abrirPedidoMunicipio(ref){
   const aRollos = (metros) => p.metrosPorUnidad ? valorMostrar(p, metros) : metros;
 
   const miStock    = p.stockUsuario || 0;
-  const stockNeiva = _stockPedible(p);
+  const stockNeiva = _stockCentral(p);
   s('pedidoNombreShow',`${p.ref} — ${p.nombre}`);
   s('pedidoStockShow',`${aRollos(miStock)} ${sufijoReal}`);
-  s('pedidoStockNeiva',`${aRollos(stockNeiva)} ${sufijoReal}${_txtRecogido(p)}`);
+  s('pedidoStockNeiva',`${aRollos(stockNeiva)} ${sufijoReal}`);
   const inputCant = document.getElementById('cantidadPedido');
   if(inputCant){ inputCant.style.borderColor = ''; }
   s('cantidadPedido', miStock > 0 ? aRollos(miStock) : '');
@@ -1887,7 +1887,7 @@ function pmRenderCatalogo(){
 
   cat.innerHTML = filtrados.map(p => {
     const sufijo    = p.metrosPorUnidad ? 'rollos' : (p.unidad==='metros' ? 'mts.' : 'uds.');
-    const stockNeiva = p.metrosPorUnidad ? valorMostrar(p, _stockPedible(p)) : _stockPedible(p);
+    const stockNeiva = p.metrosPorUnidad ? valorMostrar(p, _stockCentral(p)) : _stockCentral(p);
     const enCarrito  = _pmCantidades[p.ref] || 0;
     const yaAgregado = enCarrito > 0;
     const carretesHtml = '';
@@ -1902,7 +1902,7 @@ function pmRenderCatalogo(){
           <div style="display:flex;gap:6px;align-items:center;margin-top:3px;flex-wrap:wrap;">
             <span class="badge badge-brand !text-[10px]">${p.ref}</span>
             ${p.proveedor?`<span class="!text-[10px] !text-[#7C3AED]">🏭 ${esc(p.proveedor)}</span>`:''}
-            <span class="!text-[11px] !text-[#64748B]">Almacén: <b>${stockNeiva}</b> ${sufijo}${_txtRecogido(p)}</span>
+            <span class="!text-[11px] !text-[#64748B]">Almacén: <b>${stockNeiva}</b> ${sufijo}</span>
           </div>
           ${carretesHtml}
         </div>
@@ -1975,7 +1975,7 @@ function pmRenderCarrito(){
     const carretesDisp = esFibraItem ? (window._pmCarretesPorCategoria?.[p._catId] || []) : [];
     const sufijo     = p.metrosPorUnidad ? 'rollos' : (p.unidad==='metros' ? 'mts.' : 'uds.');
     const cant       = _pmCantidades[ref] || 0;
-    const stockNeivaRaw = _stockPedible(p);
+    const stockNeivaRaw = _stockCentral(p);
     const stockNeiva = p.metrosPorUnidad ? valorMostrar(p, stockNeivaRaw) : stockNeivaRaw;
     const excede     = cant > stockNeivaRaw && stockNeivaRaw > 0;
     const borde      = excede ? '#FCA5A5' : '#DDD6FE';
@@ -2083,7 +2083,7 @@ let _dmCantidades = {}, _dmProds = [], _dmFiltro = '';
 function abrirDevolverMultiple(){
   _dmCantidades = {};
   _dmRollosCache = {};
-  _dmRolloIdsElegidos = {}; _dmRolloMetros = {};
+  _dmRolloIdsElegidos = {};
   _dmProds = getProductos().filter(p => _stockMiSede(p) > 0); // solo lo que tienes en sede
   _dmFiltro = '';
   const buscador = document.getElementById('dmBuscador');
@@ -2226,21 +2226,10 @@ async function _dmCargarRollosSiAplica(ref){
   }catch(e){ _dmRollosCache[ref] = []; }
   dmRenderCarrito();
 }
-let _dmRolloMetros = {}; // [ref] = {rolloId: metros} (solo los parciales)
 function _dmRollosActualizar(ref){
   const marcados = [...document.querySelectorAll(`#dmItem_${ref} input[type="checkbox"]:checked`)];
   _dmRolloIdsElegidos[ref] = marcados.map(el=>el.value);
-  _dmRolloMetros[ref] = {};
-  let totalMetros = 0;
-  marcados.forEach(el=>{
-    const disp = parseFloat(el.dataset.metros||0);
-    const inp = document.getElementById('dmRolMt_'+el.value);
-    let m = inp ? parseFloat(inp.value) : disp;
-    if(!(m>0)) m = disp;
-    if(m > disp) m = disp;
-    if(m < disp - 0.001) _dmRolloMetros[ref][el.value] = m;
-    totalMetros += m;
-  });
+  const totalMetros = marcados.reduce((s,el)=>s+parseFloat(el.dataset.metros||0),0);
   _dmCantidades[ref] = Math.round(totalMetros);
   dmRenderCarrito();
 }
@@ -2279,10 +2268,9 @@ function dmRenderCarrito(){
       <div class="!mt-[8px] !pt-[8px] ![border-top:1px_dashed_#BFDBFE]">
         <div class="!text-[10px] !text-[#64748B] !mb-[4px]">¿Cuáles rollos?</div>
         ${rollosDeEste.length ? rollosDeEste.map((r,i)=>`
-          <label class="!flex !items-center !gap-[6px] !text-[11px] !cursor-pointer !p-[3px_0] !flex-wrap">
+          <label class="!flex !items-center !gap-[6px] !text-[11px] !cursor-pointer !p-[3px_0]">
             <input type="checkbox" value="${r.id}" data-metros="${r.metros_disponibles}" ${(_dmRolloIdsElegidos[ref]||[]).includes(String(r.id))?'checked':''} onchange="_dmRollosActualizar('${ref}')">
             Rollo ${i+1} — ${parseFloat(r.metros_disponibles).toFixed(1)} m
-            ${(_dmRolloIdsElegidos[ref]||[]).includes(String(r.id)) ? `<span style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;">devolver <input type="number" id="dmRolMt_${r.id}" min="1" max="${Math.floor(parseFloat(r.metros_disponibles))}" value="${(_dmRolloMetros[ref]&&_dmRolloMetros[ref][r.id]!=null)?_dmRolloMetros[ref][r.id]:Math.floor(parseFloat(r.metros_disponibles))}" onclick="event.stopPropagation()" onchange="_dmRollosActualizar('${ref}')" class="inp" style="width:70px;padding:2px 5px;font-size:11px;"> m</span>` : ''}
           </label>`).join('') : '<div class="!text-[11px] !text-[#94A3B8]">No tienes rollos disponibles</div>'}
       </div>` : '';
     return `<div id="dmItem_${ref}" style="padding:10px 12px;border-radius:10px;border:1.5px solid ${borde};background:${fondo};">
@@ -2889,7 +2877,7 @@ async function confirmarDevolverMultiple(){
 
   cerrarModal('modalDevolverMultiple');
   const fibraPend = itemsFibra.map(([ref,cant])=>{ const q=_dmProds.find(x=>x.ref===ref); return {carrete_id:q._carreteId, cantidad:cant, nombre:q.nombre}; });
-  _pendienteDevolverStock = {items, recogidos: itemsRec, fibra: fibraPend, motivo, rollos: {..._dmRolloIdsElegidos}, rollosMetros: {..._dmRolloMetros}};
+  _pendienteDevolverStock = {items, recogidos: itemsRec, fibra: fibraPend, motivo, rollos: {..._dmRolloIdsElegidos}};
   document.getElementById('tdDevTipo').value = 'stock_multiple';
   document.getElementById('tdDevId').value = '';
   const destinoTxtDevM = 'el destino que elijas';
@@ -3351,8 +3339,7 @@ async function confirmarGastoMultiple(){
             cliente_direccion: lugar,
             tecnico_instalador: sesion.usuario,
             lat: lat || undefined, lng: lng || undefined,
-            lote_id: loteGastoMultiple,
-            nota: motivo || undefined
+            lote_id: loteGastoMultiple
           })
         }).then(r=>r.json());
       }
@@ -3360,7 +3347,7 @@ async function confirmarGastoMultiple(){
         return _api('fibra','registrar_gasto_fibra',{carrete_id:p._carreteId, metros:cant, descripcion:motivo||lugar, sede_destino:lugar, lat, lng, lote_id:loteGastoMultiple, proyecto_cliente:proyectoCliente||undefined});
       }
       if(p?._esRecogido){
-        return _api('productos','gastar_recogido',{id:p._recogidoId, lugar, lat, lng, proyecto_cliente:proyectoCliente||undefined, lote_id:loteGastoMultiple, nota:motivo||undefined});
+        return _api('productos','gastar_recogido',{id:p._recogidoId, lugar, lat, lng, proyecto_cliente:proyectoCliente||undefined, lote_id:loteGastoMultiple});
       }
       return _api('pedidos','gastar',{ref,cantidad:cant,motivo,lugar,lat,lng,rollo_id:_gmRolloElegido[ref]||undefined,lote_id:loteGastoMultiple,proyecto_cliente:proyectoCliente||undefined});
     })
@@ -3425,7 +3412,7 @@ async function enviarPedidoMultiple(){
   for(const [ref,cant] of items){
     const p = prods.find(x=>x.ref===ref);
     if(!p) continue;
-    const stockNeivaRaw = _stockPedible(p);
+    const stockNeivaRaw = _stockCentral(p);
     const stockComparar = p.metrosPorUnidad ? (stockNeivaRaw / p.metrosPorUnidad) : stockNeivaRaw;
     if(cant > stockComparar){
       const suf = p.metrosPorUnidad ? 'rollos' : '';
