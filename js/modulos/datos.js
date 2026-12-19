@@ -119,12 +119,41 @@ function _limpiarFiltrosSeg(){
   const b=document.getElementById('filtroSegBuscar'); if(b) b.value='';
   const fd=document.getElementById('filtroSegFechaDesde'); if(fd) fd.value='';
   const fh=document.getElementById('filtroSegFechaHasta'); if(fh) fh.value='';
+  ['filtroSegUsuario','filtroSegProducto','filtroSegOrigen','filtroSegDestino'].forEach(id=>{const e=document.getElementById(id); if(e) e.value='';});
   renderSeguimiento();
+}
+// Llena los 4 desplegables (usuario, producto, origen, destino) con lo que
+// realmente existe en los envíos, conservando lo que la persona ya eligió.
+function _segLlenarFiltros(){
+  const lista=_seguimiento||[];
+  const nom=u=>(typeof nombreUsr==='function'?nombreUsr(u):u)||u||'';
+  const usuarios=new Map(), productos=new Set(), origenes=new Map(), destinos=new Map();
+  lista.forEach(s=>{
+    [s.solicitado_por,s.enviado_por,s.transportador,s.recibido_por,s.entregadoA,s.aprobado_por].forEach(u=>{
+      if(u&&String(u).trim()) usuarios.set(String(u).trim().toLowerCase(), nom(u));
+    });
+    if(s.nombre_producto) productos.add(String(s.nombre_producto).trim());
+    if(s.origen&&String(s.origen).trim()) origenes.set(String(s.origen).trim().toLowerCase(), nom(s.origen));
+    if(s.destino&&String(s.destino).trim()) destinos.set(String(s.destino).trim().toLowerCase(), nom(s.destino));
+  });
+  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const llenar=(id,titulo,pares)=>{
+    const el=document.getElementById(id); if(!el) return;
+    const previo=el.value;
+    pares.sort((x,y)=>String(x[1]).localeCompare(String(y[1]),'es',{sensitivity:'base'}));
+    el.innerHTML='<option value="">'+titulo+'</option>'+pares.map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join('');
+    if(previo && pares.some(([v])=>v===previo)) el.value=previo;
+  };
+  llenar('filtroSegUsuario','👤 Todos los usuarios',[...usuarios.entries()]);
+  llenar('filtroSegProducto','📦 Todos los productos',[...productos].map(x=>[x.toLowerCase(),x]));
+  llenar('filtroSegOrigen','Origen: todos',[...origenes.entries()]);
+  llenar('filtroSegDestino','Destino: todos',[...destinos.entries()]);
 }
 function renderSeguimiento(){
   const tbody=document.getElementById('tablaSeguimiento');
   if(!tbody)return;
   let items=[..._seguimiento];
+  _segLlenarFiltros();
   const st=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v||'';};
   st('cntSegAprobado',_contarUnidadesSeg(items.filter(s=>s.estado==='aprobado'))||'');
   st('cntSegCamino',_contarUnidadesSeg(items.filter(s=>s.estado==='en_camino'))||'');
@@ -142,6 +171,16 @@ function renderSeguimiento(){
       return campos.some(c=>(c||'').toString().toLowerCase().includes(qBuscar));
     });
   }
+  // Desplegables: usuario (en cualquier papel), producto, origen y destino.
+  const _n=v=>String(v||'').trim().toLowerCase();
+  const fUsu=_n(document.getElementById('filtroSegUsuario')?.value);
+  const fPro=_n(document.getElementById('filtroSegProducto')?.value);
+  const fOri=_n(document.getElementById('filtroSegOrigen')?.value);
+  const fDes=_n(document.getElementById('filtroSegDestino')?.value);
+  if(fUsu) items=items.filter(s=>[s.solicitado_por,s.enviado_por,s.transportador,s.recibido_por,s.entregadoA,s.aprobado_por].some(u=>_n(u)===fUsu));
+  if(fPro) items=items.filter(s=>_n(s.nombre_producto)===fPro);
+  if(fOri) items=items.filter(s=>_n(s.origen)===fOri);
+  if(fDes) items=items.filter(s=>_n(s.destino)===fDes);
   // Filtro por rango de fechas: compara contra la fecha más reciente que
   // tenga el envío (aprobado → enviado → entregado → recibido), para que
   // el filtro encuentre el envío sin importar en qué paso esté.
