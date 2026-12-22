@@ -2364,7 +2364,7 @@ function _amFiltrarOnt(){
   amRenderCatalogo();
 }
 async function _amCargarOnts(){
-  if(!['municipio','superadmin','distribuidor'].includes(sesion.rol)) return;
+  if(!['municipio','superadmin','distribuidor','tecnico','persona'].includes(sesion.rol)) return;
   try{
     // Las ONT de esta oficina son las que ya están a su nombre (tecnico_asignado
     // = este usuario) y aún no fueron entregadas a un técnico — el mismo criterio
@@ -2376,7 +2376,10 @@ async function _amCargarOnts(){
     // dañada/no disponible o ya instalada (comodato) — cualquier otro
     // estado (disponible, despachada, asignado, etc.) se puede entregar.
     const noAsignablesAm = ['dañado','no_disponible','comodato'];
-    const onts = todas.filter(o => !noAsignablesAm.includes(o.estado));
+    // Técnico/persona: solo las ONT de las que es dueño (la lista también trae las
+    // que solo le asignaron para instalar o que pasaron por sus manos antes).
+    const _soloMias = ['tecnico','persona'].includes(sesion.rol);
+    const onts = todas.filter(o => !noAsignablesAm.includes(o.estado) && (!_soloMias || o.tecnico_asignado===sesion.usuario));
     // Una tarjeta POR CADA ONT individual (no agrupadas por modelo), con su
     // propio SN/MAC a la vista, para que se pueda elegir exactamente cuál
     // se está despachando en vez de que el sistema la escoja sola.
@@ -2783,7 +2786,17 @@ async function confirmarAsignarMultiple(){
   for(const [ref,cant] of items){
     const p = _amProds.find(x=>x.ref===ref);
     if(!p) continue;
-    if(p._esOnt){
+    if(p._esOnt && ['tecnico','persona'].includes(sesion.rol)){
+      // Técnico/persona: la ONT no cambia de dueño, se la propone a un compañero
+      // para que la instale (él debe aceptarla) — igual que "Asignar a un compañero".
+      llamadas.push(
+        fetch('api/cajas.php?action=reasignar_ont', {
+          method:'POST', credentials:'same-origin',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ont_id: p._ontId, nuevo_usuario: aQuien})
+        }).then(r=>r.json())
+      );
+    } else if(p._esOnt){
       // Cada tarjeta de ONT es una unidad concreta y específica (su propio
       // SN/MAC ya se eligió al agregarla del catálogo) — una sola llamada
       // con ese id exacto, no un reparto automático de cualquiera del modelo.
