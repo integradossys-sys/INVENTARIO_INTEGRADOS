@@ -52,7 +52,7 @@ async function _recargarSeguimiento(){
 function setTabSeg(t){
   _tabSeg=t;
   _segLimite=_segPorPagina;
-  ['todos','aprobado','en_camino','entregado','recibido'].forEach(id=>{
+  ['todos','aprobado','en_camino','entregado','recibido','cancelado'].forEach(id=>{
     const el=document.getElementById('tabSeg_'+id);
     if(el) el.classList.toggle('active',id===t);
   });
@@ -152,13 +152,16 @@ function _segLlenarFiltros(){
 function renderSeguimiento(){
   const tbody=document.getElementById('tablaSeguimiento');
   if(!tbody)return;
-  let items=[..._seguimiento];
+  // Un envío cuyo despacho se canceló queda internamente como "aprobado" con la nota
+  // "CANCELADO: motivo"; en pantalla se trata como Cancelado (no como Por despachar).
+  let items=[..._seguimiento].map(s=>(s.estado==='aprobado' && String(s.notas||'').includes('CANCELADO:')) ? Object.assign({},s,{estado:'cancelado'}) : s);
   _segLlenarFiltros();
   const st=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v||'';};
   st('cntSegAprobado',_contarUnidadesSeg(items.filter(s=>s.estado==='aprobado'))||'');
   st('cntSegCamino',_contarUnidadesSeg(items.filter(s=>s.estado==='en_camino'))||'');
   st('cntSegEntregado',_contarUnidadesSeg(items.filter(s=>s.estado==='entregado'))||'');
   st('cntSegRecibido',_contarUnidadesSeg(items.filter(s=>s.estado==='recibido'))||'');
+  st('cntSegCancelado',_contarUnidadesSeg(items.filter(s=>s.estado==='cancelado'))||'');
   if(_tabSeg!=='todos') items=items.filter(s=>s.estado===_tabSeg);
 
   // Filtro de texto libre: busca en producto, ref, origen, destino,
