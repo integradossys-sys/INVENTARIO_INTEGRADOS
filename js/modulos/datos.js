@@ -52,7 +52,7 @@ async function _recargarSeguimiento(){
 function setTabSeg(t){
   _tabSeg=t;
   _segLimite=_segPorPagina;
-  ['todos','aprobado','en_camino','entregado','recibido','cancelado'].forEach(id=>{
+  ['todos','aprobado','en_camino','entregado','recibido','cancelado','devoluciones'].forEach(id=>{
     const el=document.getElementById('tabSeg_'+id);
     if(el) el.classList.toggle('active',id===t);
   });
@@ -162,7 +162,10 @@ function renderSeguimiento(){
   st('cntSegEntregado',_contarUnidadesSeg(items.filter(s=>s.estado==='entregado'))||'');
   st('cntSegRecibido',_contarUnidadesSeg(items.filter(s=>s.estado==='recibido'))||'');
   st('cntSegCancelado',_contarUnidadesSeg(items.filter(s=>s.estado==='cancelado'))||'');
-  if(_tabSeg!=='todos') items=items.filter(s=>s.estado===_tabSeg);
+  const _esDevSeg = s => ['devolucion_stock','ont_devolucion','recogido'].includes(s.tipo);
+  st('cntSegDevoluciones',_contarUnidadesSeg(items.filter(_esDevSeg))||'');
+  if(_tabSeg==='devoluciones') items=items.filter(_esDevSeg);
+  else if(_tabSeg!=='todos') items=items.filter(s=>s.estado===_tabSeg);
 
   // Filtro de texto libre: busca en producto, ref, origen, destino,
   // transportador y solicitante — así sirve para encontrar un envío sin
@@ -497,6 +500,8 @@ function renderSeguimiento(){
         ? (/Estado previo:\s*no_disponible/.test(s.notas||'')
             ? `<div class="!text-[10px] !font-bold !text-[#B91C1C] ![background:#FEE2E2] ![border:1px_solid_#FCA5A5] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]">⛔ ONT DAÑADA / NO DISPONIBLE — vuelve al almacén</div><br>`
             : `<div class="!text-[10px] !font-bold !text-[#0369A1] ![background:#E0F6FF] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]">🏭 ONT — vuelve al almacén</div><br>`)
+        : s.tipo==='devolucion_stock'
+          ? `<div class="!text-[10px] !font-bold !text-[#B45309] ![background:#FEF3C7] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]">↩ Devolución de stock</div><br>`
         : /\[STOCK:recuperado\]|Stock:\s*♻️\s*Recuperado/i.test(s.notas||'')
           ? `<div class="!text-[10px] !font-bold !text-[#166534] ![background:#EAF3DE] !inline-block !p-[1px_6px] !rounded-[4px] !mb-[3px]">♻️ Recuperado</div><br>`
           : '';
