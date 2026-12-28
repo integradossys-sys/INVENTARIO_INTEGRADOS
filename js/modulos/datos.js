@@ -458,7 +458,11 @@ function renderSeguimiento(){
         if(!(mEntrega||mRecibido) && (mRollos || ln.startsWith('CANCELADO:') || ln.startsWith('---') || (mDestinatario&&mDestinatario[1]) || (mSeriales&&mSeriales[1]))) flush();
         if(mRollos) {
           const ids = mRollos[1].split(',').map(x=>x.trim()).filter(Boolean);
-          html += `<div style="margin-top:2px;padding:3px 8px;background:#FFF7ED;border-left:3px solid #FDBA74;border-radius:0 6px 6px 0;font-size:11px;color:#9A3412;">🧵 <strong>${ids.length===1?'1 rollo completo':ids.length+' rollos completos'}</strong> <span class="!opacity-[.7]">(código interno ${ids.map(x=>'#'+esc(x)).join(', ')})</span></div>`;
+          // Metros de cada rollo (si el servidor los trae): "24 m, 27 m, 44 m".
+          const _rm = Object.assign({}, ...((s._esGrupo&&s._items?s._items:[s]).map(i=>i.rollos_metros||{})));
+          const _mts = ids.map(x=>_rm[x]!==undefined ? (Math.round(parseFloat(_rm[x])*10)/10)+' m' : null);
+          const _conMts = _mts.every(Boolean);
+          html += `<div style="margin-top:2px;padding:3px 8px;background:#FFF7ED;border-left:3px solid #FDBA74;border-radius:0 6px 6px 0;font-size:11px;color:#9A3412;">🧵 <strong>${ids.length===1?'1 rollo':ids.length+' rollos'}</strong>${_conMts?`: <strong>${_mts.map(esc).join(' · ')}</strong>`:''} <span class="!opacity-[.7]">(código interno ${ids.map(x=>'#'+esc(x)).join(', ')})</span></div>`;
         } else if(ln.startsWith('CANCELADO:')) {
           html += `<div style="margin-top:4px;padding:4px 8px;background:#FEF2F2;border-left:3px solid #FCA5A5;border-radius:0 6px 6px 0;font-size:11px;color:#B91C1C;">⚠ Cancelado: ${esc(ln.replace('CANCELADO:','').trim())}</div>`;
         } else if(ln.startsWith('---')) {
