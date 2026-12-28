@@ -416,12 +416,32 @@ function _renderAuditoriaPersona(data){
       </div>
     </label>`;
 
-  const filaCantidad = (idx, nombre, ref, esperado, unidad) => {
+  // Detalle de cada rollo (cuántos metros tiene, cuándo llegó y cómo): una fila por rollo.
+  const detalleRollosHtml = (rs) => {
+    if(!Array.isArray(rs) || !rs.length) return '';
+    const nom = u => (typeof nombreUsr==='function' ? nombreUsr(u) : u) || '';
+    const fm = n => { const v=parseFloat(n)||0; return (Math.round(v*10)/10).toString(); };
+    const colorComo = {'Devolución':'#B45309','Asignación':'#5B21B6','Envío':'#0369A1','Registro':'#64748B'};
+    return `<div style="margin-top:8px;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;max-width:560px;">
+      <div style="display:grid;grid-template-columns:62px 82px 56px 1fr;gap:8px;padding:6px 10px;background:#F8FAFC;font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.04em;">
+        <div>Rollo</div><div>Metros</div><div>Llegó</div><div>Cómo / de quién</div>
+      </div>
+      ${rs.map(r=>`<div style="display:grid;grid-template-columns:62px 82px 56px 1fr;gap:8px;padding:6px 10px;border-top:1px solid #F1F5F9;font-size:12px;color:#334155;">
+        <div style="font-weight:600;">#${esc(r.n)}</div>
+        <div style="font-weight:600;">${esc(fm(r.metros))} m</div>
+        <div>${esc(r.fecha||'—')}</div>
+        <div><span style="color:${colorComo[r.como]||'#64748B'};font-weight:600;">${esc(r.como||'')}</span>${r.quien?` · ${esc(nom(r.quien))}`:''}</div>
+      </div>`).join('')}
+    </div>`;
+  };
+
+  const filaCantidad = (idx, nombre, ref, esperado, unidad, rollosDet) => {
     const suf = unidad==='metros'?'mts.':(unidad==='rollos'?'rollos':'uds.');
     return `<tr>
       <td class="!p-[9px_12px] !text-[13px]">
         <div class="!font-semibold !text-[#334155]">${esc(nombre)}</div>
         <div class="!text-[11px] !text-[#94A3B8]">Ref. ${esc(ref)}</div>
+        ${detalleRollosHtml(rollosDet)}
       </td>
       <td class="!p-[9px_12px] !text-[13px] !text-center">${fmtNum(esperado)} ${suf}</td>
       <td class="!p-[9px_12px]">
@@ -442,7 +462,7 @@ function _renderAuditoriaPersona(data){
       <div class="!overflow-x-auto">
         <table class="!w-[100%]">
           <thead><tr style="background:#F8FAFC;"><th class="!p-[8px_12px] !text-left !text-[11px] !text-[#64748B]">Producto</th><th class="!p-[8px_12px] !text-[11px] !text-[#64748B]">Sistema dice</th><th class="!p-[8px_12px] !text-left !text-[11px] !text-[#64748B]">Cantidad real</th><th class="!p-[8px_12px] !text-left !text-[11px] !text-[#64748B]">Diferencia</th></tr></thead>
-          <tbody>${data.productos.map(x=>{const html=filaCantidad(idx, x.nombre, x.ref, x.cantidad, x.unidad); idx++; return html;}).join('')}</tbody>
+          <tbody>${data.productos.map(x=>{const html=filaCantidad(idx, (x.rollos_detalle&&x.rollos_detalle.length?(x.nombre_base||x.nombre):x.nombre), x.ref, x.cantidad, x.unidad, x.rollos_detalle); idx++; return html;}).join('')}</tbody>
         </table>
       </div>
     </div>`;
