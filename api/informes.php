@@ -470,7 +470,7 @@ if ($method === 'GET' && $action === 'auditoria_persona') {
         // Productos "por rollo": se audita por ROLLOS (cuántos y cuántos
         // metros tiene cada uno), no por los metros juntos.
         $stRollos = $pdo->prepare("
-            SELECT r.id, r.metros, r.metros_usados
+            SELECT r.id, r.metros, r.metros_usados, r.fecha, r.registrado_por
             FROM producto_rollos r JOIN productos p ON p.id = r.producto_id
             WHERE p.ref = ? AND r.usuario_actual = ? AND r.estado = 'disponible' AND (r.metros - r.metros_usados) > 0
             ORDER BY r.id ASC
@@ -482,10 +482,34 @@ if ($method === 'GET' && $action === 'auditoria_persona') {
             $stRollos->execute([$pr['ref'], $usuario]);
             $rs = $stRollos->fetchAll();
             if (!$rs) continue;
+            // Cuándo y cómo llegó cada rollo: el último envío recibido/entregado cuya nota
+            // "Rollos elegidos" lo incluya (devolución, asignación o envío del almacén).
+            // Si no aparece en ninguno, se muestra la fecha en que quedó registrado.
+            $llegada = [];
+            try {
+                $stEnv = $pdo->prepare("SELECT tipo, enviado_por, origen, notas, fecha_recibido, fecha_entrega, fecha_envio
+                    FROM envios_seguimiento
+                    WHERE ref_producto = ? AND estado IN ('recibido','entregado') AND notas LIKE '%Rollos elegidos:%'
+                    ORDER BY id DESC LIMIT 400");
+                $stEnv->execute([$pr['ref']]);
+                foreach ($stEnv->fetchAll() as $ev) {
+                    if (!preg_match('/Rollos elegidos:\s*([\d,]+)/', $ev['notas'] ?? '', $mm)) continue;
+                    $fe = $ev['fecha_recibido'] ?: ($ev['fecha_entrega'] ?: $ev['fecha_envio']);
+                    $fe = $fe ? date('d/m', strtotime($fe)) : '';
+                    $quien = trim((string)$ev['enviado_por']);
+                    $txt = $ev['tipo'] === 'devolucion_stock' ? 'dev. ' . $quien
+                         : ($ev['tipo'] === 'asignacion' ? 'asig. ' . $quien : 'de ' . trim((string)$ev['origen']));
+                    foreach (explode(',', $mm[1]) as $rid) {
+                        $rid = (int)$rid;
+                        if ($rid && !isset($llegada[$rid])) $llegada[$rid] = trim($fe . ' · ' . $txt, ' ·');
+                    }
+                }
+            } catch (\Throwable $e) { error_log('[informes/auditoria rollos llegada] ' . $e->getMessage()); }
             $partes = [];
             foreach ($rs as $i => $rr) {
                 $d = (float)$rr['metros'] - (float)$rr['metros_usados'];
-                $partes[] = 'Rollo ' . ($i + 1) . ': ' . rtrim(rtrim(number_format($d, 1, '.', ''), '0'), '.') . ' m';
+                $cuando = $llegada[(int)$rr['id']] ?? ($rr['fecha'] ? 'reg. ' . date('d/m', strtotime($rr['fecha'])) . ($rr['registrado_por'] ? ' · ' . $rr['registrado_por'] : '') : '');
+                $partes[] = 'Rollo ' . ($i + 1) . ': ' . rtrim(rtrim(number_format($d, 1, '.', ''), '0'), '.') . ' m' . ($cuando ? ' (' . $cuando . ')' : '');
             }
             $totalM = array_sum(array_map(fn($rr) => (float)$rr['metros'] - (float)$rr['metros_usados'], $rs));
             $pr['nombre'] = $pr['nombre'] . ' — ' . implode(' · ', $partes) . ' (total ' . rtrim(rtrim(number_format($totalM, 1, '.', ''), '0'), '.') . ' m)';
