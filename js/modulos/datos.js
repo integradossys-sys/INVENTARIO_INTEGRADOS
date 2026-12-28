@@ -517,7 +517,13 @@ function renderSeguimiento(){
           const cantMostrar = _ppR ? _ppR.n : (pRef ? valorMostrar(pRef, s.cantidad) : s.cantidad);
           const sufMostrar = _ppR ? _ppR.suf : (pRef ? sufijoMostrar(pRef) : esc(s.unidad));
           return `<td>${etiquetaTipoEspecial}<span class="![font-family:monospace] !text-[10px] ![background:#F1F5F9] !p-[1px_6px] !rounded-[4px] !mr-[4px]">${esc(s.ref_producto)}</span><strong>${_resaltarTexto(s.nombre_producto,qBuscar)}</strong>${pRef?.proveedor?`<div class="!text-[10px] !text-[#7C3AED] !mt-[2px]">🏭 ${esc(pRef.proveedor)}</div>`:""}</td>
-        <td style="font-weight:700;">${cantMostrar} <span class="!text-[11px] !text-[#94A3B8]">${sufMostrar}</span></td>`;
+        <td style="font-weight:700;">${cantMostrar} <span class="!text-[11px] !text-[#94A3B8]">${sufMostrar}</span>${(()=>{
+          // Si el envío trae varios carretes, se muestra cuánto es cada uno (no solo la suma).
+          const rm = Object.values(s.rollos_metros||{});
+          if(rm.length<2) return '';
+          const r1 = v=>(Math.round(parseFloat(v)*10)/10);
+          return `<div class="!text-[11px] !font-semibold !text-[#B45309] !mt-[3px]" style="font-weight:600;">🧵 ${rm.length} carretes: ${rm.map(r1).join(' + ')} m</div>`;
+        })()}</td>`;
         })();
 
     return `<tr class="fade-row" style="${filaCancelada}">
