@@ -496,22 +496,27 @@ if ($method === 'GET' && $action === 'auditoria_persona') {
                     if (!preg_match('/Rollos elegidos:\s*([\d,]+)/', $ev['notas'] ?? '', $mm)) continue;
                     $fe = $ev['fecha_recibido'] ?: ($ev['fecha_entrega'] ?: $ev['fecha_envio']);
                     $fe = $fe ? date('d/m', strtotime($fe)) : '';
-                    $quien = trim((string)$ev['enviado_por']);
-                    $txt = $ev['tipo'] === 'devolucion_stock' ? 'dev. ' . $quien
-                         : ($ev['tipo'] === 'asignacion' ? 'asig. ' . $quien : 'de ' . trim((string)$ev['origen']));
+                    if ($ev['tipo'] === 'devolucion_stock')  { $como = 'Devolución'; $quien = trim((string)$ev['enviado_por']); }
+                    elseif ($ev['tipo'] === 'asignacion')    { $como = 'Asignación'; $quien = trim((string)$ev['enviado_por']); }
+                    else                                     { $como = 'Envío';      $quien = trim((string)$ev['origen']); }
                     foreach (explode(',', $mm[1]) as $rid) {
                         $rid = (int)$rid;
-                        if ($rid && !isset($llegada[$rid])) $llegada[$rid] = trim($fe . ' · ' . $txt, ' ·');
+                        if ($rid && !isset($llegada[$rid])) $llegada[$rid] = ['fecha' => $fe, 'como' => $como, 'quien' => $quien];
                     }
                 }
             } catch (\Throwable $e) { error_log('[informes/auditoria rollos llegada] ' . $e->getMessage()); }
             $partes = [];
+            $detalleRollos = [];
             foreach ($rs as $i => $rr) {
                 $d = (float)$rr['metros'] - (float)$rr['metros_usados'];
-                $cuando = $llegada[(int)$rr['id']] ?? ($rr['fecha'] ? 'reg. ' . date('d/m', strtotime($rr['fecha'])) . ($rr['registrado_por'] ? ' · ' . $rr['registrado_por'] : '') : '');
-                $partes[] = 'Rollo ' . ($i + 1) . ': ' . rtrim(rtrim(number_format($d, 1, '.', ''), '0'), '.') . ' m' . ($cuando ? ' (' . $cuando . ')' : '');
+                $info = $llegada[(int)$rr['id']] ?? ['fecha' => ($rr['fecha'] ? date('d/m', strtotime($rr['fecha'])) : ''), 'como' => 'Registro', 'quien' => (string)$rr['registrado_por']];
+                $detalleRollos[] = ['n' => $i + 1, 'metros' => $d, 'fecha' => $info['fecha'], 'como' => $info['como'], 'quien' => $info['quien']];
+                $mTxt = rtrim(rtrim(number_format($d, 1, '.', ''), '0'), '.');
+                $partes[] = 'Rollo ' . ($i + 1) . ': ' . $mTxt . ' m (' . trim($info['fecha'] . ' · ' . $info['como'] . ($info['quien'] ? ' ' . $info['quien'] : ''), ' ·') . ')';
             }
             $totalM = array_sum(array_map(fn($rr) => (float)$rr['metros'] - (float)$rr['metros_usados'], $rs));
+            $pr['nombre_base'] = $pr['nombre'];
+            $pr['rollos_detalle'] = $detalleRollos;
             $pr['nombre'] = $pr['nombre'] . ' — ' . implode(' · ', $partes) . ' (total ' . rtrim(rtrim(number_format($totalM, 1, '.', ''), '0'), '.') . ' m)';
             $pr['cantidad'] = (float)count($rs);
             $pr['unidad'] = 'rollos';
