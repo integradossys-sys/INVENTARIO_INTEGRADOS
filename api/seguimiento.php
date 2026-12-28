@@ -68,6 +68,9 @@ if ($method === 'GET' && $action === 'listar') {
         // su lista si su sede no calzaba exacto con el destino, aunque el
         // sistema ya lo deje confirmar el recibido.
         $usuarioL = $_SESSION['usuario'] ?? '';
+        // Los envíos "de nadie" (p. ej. devoluciones de stock a la oficina) solo los ve la
+        // OFICINA destino; técnicos y personas ven únicamente lo suyo.
+        $soloOficinaL = (($rol ?? '') === 'municipio') ? '1=1' : '1=0';
         $stmt = $pdo->prepare("SELECT es.*,
             sol.pedido_agrupado_id AS pedido_agrupado_id,
             sol.aprobado_por AS aprobado_por,
@@ -83,7 +86,7 @@ if ($method === 'GET' && $action === 'listar') {
                OR es.enviado_por = ? OR es.recibido_por = ? OR es.entregado_a = ?
                OR es.notas LIKE CONCAT('%Recoge en persona:%', ?, '%')
                OR (? = 1 AND es.estado = 'aprobado' AND es.origen = ?)
-               OR (? <> '' AND es.destino = ? AND sol.solicitado_por IS NULL AND pm.solicitado_por IS NULL
+               OR ($soloOficinaL AND ? <> '' AND es.destino = ? AND sol.solicitado_por IS NULL AND pm.solicitado_por IS NULL
                    AND (es.notas IS NULL OR es.notas NOT LIKE '%Recoge en persona:%'))
             ORDER BY es.fecha_aprobado DESC");
         // Cada usuario ve SOLO lo suyo: lo que pidió, lo que transporta, lo que despachó,
@@ -99,22 +102,47 @@ if ($method === 'GET' && $action === 'listar') {
         // El LIKE de arriba es amplio ("ana" también calzaría con "juana"): se confirma
         // aquí que el nombre de la línea "Recoge en persona: X" sea EXACTAMENTE el usuario.
         $yoL = mb_strtolower(trim($usuarioL));
-        $rows = array_values(array_filter($rows, function($r) use ($yoL, $usuarioL, $puedeDespacharL, $sede) {
+        $rows = array_values(array_filter($rows, function($r) use ($yoL, $usuarioL, $puedeDespacharL, $sede, $rol) {
             foreach (['transportador','solicitado_por','enviado_por','recibido_por','entregado_a'] as $c) {
                 if (isset($r[$c]) && mb_strtolower(trim((string)$r[$c])) === $yoL) return true;
             }
             if ($puedeDespacharL && $r['estado'] === 'aprobado' && $r['origen'] === $sede) return true;
             // Envíos "de nadie" (ej. una OLT enviada directo a una oficina, sin solicitante ni
             // persona elegida): los ve la oficina destino; si no, nadie podría confirmar el recibido.
-            if ($sede !== '' && $r['destino'] === $sede && empty($r['solicitado_por'])
+            if ($rol === 'municipio' && $sede !== '' && $r['destino'] === $sede && empty($r['solicitado_por'])
                 && strpos((string)($r['notas'] ?? ''), 'Recoge en persona:') === false) return true;
             if (preg_match('/Recoge en persona:\s*(.+?)(?:\s+·\s+.*)?$/mu', $r['notas'] ?? '', $m)
                 && mb_strtolower(trim($m[1])) === $yoL) return true;
             return false;
         }));
     }
-    $resultado = array_map(function($s) {
+    // Metros de cada rollo mencionado en las notas ("Rollos elegidos: 12,13"): así el detalle del
+    // envío puede decir "24 m, 27 m, 44 m" y no solo códigos internos.
+    $rollosMapL = [];
+    try {
+        $idsRollosL = [];
+        foreach ($rows as $rw) {
+            if (!empty($rw['notas']) && preg_match('/Rollos elegidos:\s*([\d,]+)/', $rw['notas'], $mmL)) {
+                foreach (explode(',', $mmL[1]) as $x) { $x = (int)$x; if ($x) $idsRollosL[$x] = true; }
+            }
+        }
+        if ($idsRollosL) {
+            $idsL = array_keys($idsRollosL);
+            foreach (array_chunk($idsL, 500) as $chunkL) {
+                $phL = implode(',', array_fill(0, count($chunkL), '?'));
+                $stRL = $pdo->prepare("SELECT id, metros, metros_usados FROM producto_rollos WHERE id IN ($phL)");
+                $stRL->execute($chunkL);
+                foreach ($stRL->fetchAll() as $rr) $rollosMapL[(int)$rr['id']] = round((float)$rr['metros'] - (float)$rr['metros_usados'], 1);
+            }
+        }
+    } catch (\Throwable $e) { error_log('[seguimiento/listar rollos] ' . $e->getMessage()); }
+    $resultado = array_map(function($s) use ($rollosMapL) {
+        $rollosMetrosL = [];
+        if (!empty($s['notas']) && preg_match('/Rollos elegidos:\s*([\d,]+)/', $s['notas'], $mmR)) {
+            foreach (explode(',', $mmR[1]) as $x) { $x = (int)$x; if ($x && isset($rollosMapL[$x])) $rollosMetrosL[$x] = $rollosMapL[$x]; }
+        }
         return [
+            'rollos_metros'  => (object)$rollosMetrosL,
             'id'             => $s['id'],
             'ref_producto'   => $s['ref_producto'],
             'nombre_producto'=> $s['nombre_producto'],
@@ -1176,7 +1204,8 @@ if ($method === 'POST' && $action === 'cancelar_despacho') {
         if ($lnC !== '' && preg_match('/^(Recoge en persona:|Asignaci[oó]n directa a\b|Lote:|Carrete elegido:|Seriales preseleccionados:|\[STOCK:recuperado\]$)/iu', $lnC)) $conservar[] = $lnC;
     }
     $notasCancel = "CANCELADO: $nota" . ($conservar ? "\n" . implode("\n", array_unique($conservar)) : '');
-    if ($esDevolucionCancel) {
+    // Una asignación directa a una persona no tiene a quién reenviarse: al cancelar el despacho queda cancelada de una vez.
+    if ($esDevolucionCancel || $s['tipo'] === 'asignacion') {
         $pdo->prepare("UPDATE envios_seguimiento SET estado='cancelado', transportador=NULL, fecha_envio=NULL, notas=? WHERE id=?")
             ->execute([$notasCancel, $id]);
     } else {
