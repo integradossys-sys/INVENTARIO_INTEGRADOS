@@ -87,6 +87,7 @@
     <button class="nav-item" id="nav-proyectos" onclick="goPanel('proyectos')">
       <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/></svg>
       Proyectos / Clientes
+      <span id="nbProyectos" class="nav-badge" style="display:none;background:#E0F2FE;color:#075985;"></span>
     </button>
     <div class="nav-section" id="sec-gestion">Gestión</div>
     <button class="nav-item" id="nav-pedidosmun" onclick="goPanel('pedidosmun')" style="display:none;">
@@ -1276,7 +1277,7 @@
         <div class="pcard-header">
           <div class="!flex !items-center !gap-[8px]">
             <div class="!w-[32px] !h-[32px] ![background:#FFFBEB] !rounded-[8px] !flex !items-center !justify-center !text-[16px]">🏗️</div>
-            <div><div class="!font-semibold !text-[15px] !tracking-[-0.01em]">Proyectos / Clientes</div><div class="!text-[11px] !text-[#94A3B8]">Todo lo gastado en un mismo trabajo, junto — sin importar quién lo hizo</div></div>
+            <div><div class="!font-semibold !text-[15px] !tracking-[-0.01em]">Proyectos / Clientes<span id="pyTotal" style="font-weight:500;color:#64748B;font-size:13px;"></span></div><div class="!text-[11px] !text-[#94A3B8]">Todo lo gastado en un mismo trabajo, junto — sin importar quién lo hizo</div></div>
           </div>
           <div class="!flex !gap-[8px]">
             <button onclick="exportarProyectosExcel()" class="btn btn-sm ![background:linear-gradient(135deg,#1E8F1E,#2DB82D)] ![color:white]">📊 Exportar Excel</button>
@@ -4402,7 +4403,7 @@
 <script src="js/modulos/base.js?v=12"></script>
 <script src="js/modulos/datos.js?v=42"></script>
 <script src="js/modulos/panel_productos.js?v=14"></script>
-<script src="js/modulos/proveedores.js?v=27"></script>
+<script src="js/modulos/proveedores.js?v=28"></script>
 <script src="js/modulos/solicitudes.js?v=22"></script>
 <script src="js/modulos/historial.js?v=26"></script>
 <script src="js/modulos/usuarios.js?v=6"></script>
