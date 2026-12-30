@@ -1593,6 +1593,24 @@ async function confirmarCrearProyecto(){
   }catch(e){ toast('Error al guardar el proyecto','error'); }
 }
 let _proyectosListaCache = [];
+// Cantidad de clientes/proyectos creados: se muestra al lado del menú y en el título del panel.
+function _pintarTotalProyectos(n){
+  const nb = document.getElementById('nbProyectos');
+  if(nb){ nb.textContent = n>0 ? n : ''; nb.style.display = n>0 ? 'inline-flex' : 'none'; }
+  const t = document.getElementById('pyTotal');
+  if(t) t.textContent = n>0 ? ' · ' + n + (n===1?' creado':' creados') : '';
+}
+async function refrescarBadgeProyectos(){
+  if(typeof sesion==='undefined' || !sesion) return;
+  try{
+    const res = await fetch('api/historial.php?action=listar_proyectos', {credentials:'same-origin'});
+    const d = await res.json();
+    if(Array.isArray(d)) _pintarTotalProyectos(d.length);
+  }catch(e){}
+}
+setTimeout(refrescarBadgeProyectos, 2500);
+setTimeout(refrescarBadgeProyectos, 8000);
+setInterval(refrescarBadgeProyectos, 120000);
 async function cargarPanelProyectos(){
   const lista = document.getElementById('pyLista');
   const buscador = document.getElementById('pyBuscador');
@@ -1603,6 +1621,7 @@ async function cargarPanelProyectos(){
     _proyectosListaCache = await res.json();
     if(!Array.isArray(_proyectosListaCache)) _proyectosListaCache = [];
   }catch(e){ _proyectosListaCache = []; }
+  _pintarTotalProyectos(_proyectosListaCache.length);
   renderListaProyectos();
 }
 // Eliminar un cliente/proyecto (superadmin o quien tenga el permiso "eliminar_proyectos").
